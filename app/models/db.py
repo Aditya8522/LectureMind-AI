@@ -30,9 +30,11 @@ from sqlalchemy import (
 from sqlalchemy.orm import declarative_base, sessionmaker, relationship
 
 # ── Path setup ─────────────────────────────────────────────────────────────────
-# Put the DB file in the data/ directory at the project root.
+# On Render (or any cloud with a persistent disk), set DATA_DIR env var to the
+# mounted path (e.g. /data/db). Locally falls back to data/ at project root.
 BASE_DIR = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
-DB_PATH = os.path.join(BASE_DIR, "data", "youtube_rag.db")
+_data_dir = os.environ.get("DATA_DIR", os.path.join(BASE_DIR, "data"))
+DB_PATH = os.path.join(_data_dir, "youtube_rag.db")
 DATABASE_URL = f"sqlite:///{DB_PATH}"
 
 # ── Engine & Session ───────────────────────────────────────────────────────────

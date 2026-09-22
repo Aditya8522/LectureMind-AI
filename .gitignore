@@ -2,6 +2,10 @@
 .env
 cookies.txt
 
+# Scratch / debug output files
+gemini_*_output.txt
+*_output.txt
+
 # Python cache & bytecode
 __pycache__/
 *.py[cod]

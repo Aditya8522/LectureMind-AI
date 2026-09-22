@@ -23,8 +23,10 @@ from app.core.chunking import ChunkData
 
 
 # ── ChromaDB Client Setup ──────────────────────────────────────────────────────
+# On Render (or any cloud with a persistent disk), set CHROMA_DIR env var to
+# the mounted path (e.g. /data/chroma_db). Locally falls back to chroma_db/.
 BASE_DIR = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
-CHROMA_DB_PATH = os.path.join(BASE_DIR, "chroma_db")
+CHROMA_DB_PATH = os.environ.get("CHROMA_DIR", os.path.join(BASE_DIR, "chroma_db"))
 
 # We keep a single client instance (module-level) to avoid re-initializing
 # ChromaDB on every request. This is safe in a single-process FastAPI app.

@@ -1,0 +1,34 @@
+services:
+  - type: web
+    name: lecturemind-ai
+    runtime: python
+    region: oregon          # free-tier region
+    plan: free
+
+    buildCommand: pip install -r requirements.txt
+
+    startCommand: uvicorn app.main:app --host 0.0.0.0 --port $PORT
+
+    # Health check — Render will restart the service if this returns non-200
+    healthCheckPath: /health
+
+    # Environment variables — set secret values in Render's dashboard
+    envVars:
+      - key: PYTHON_VERSION
+        value: "3.11.9"
+      - key: GEMINI_API_KEY
+        sync: false          # set manually in Render dashboard
+      - key: GEMINI_API_KEY_2
+        sync: false          # optional, set in Render dashboard
+      - key: AUTH_SECRET_KEY
+        sync: false          # set manually in Render dashboard
+      - key: DATA_DIR
+        value: /data/db
+      - key: CHROMA_DIR
+        value: /data/chroma_db
+
+    # Persistent disk — keeps SQLite + ChromaDB data across redeploys
+    disk:
+      name: lecturemind-data
+      mountPath: /data
+      sizeGB: 1             # free tier allows 1 GB
