@@ -20,5 +20,7 @@ services:
         sync: false          # Optional secondary Gemini API key
       - key: AUTH_SECRET_KEY
         generateValue: true  # Render auto-generates a secure random secret
+      - key: SUPADATA_API_KEY
+        sync: false          # Free transcript fallback for YouTube cloud IP blocks (supadata.ai)
       - key: YOUTUBE_COOKIES
         sync: false          # Optional Netscape cookies.txt text for YouTube IP bypass

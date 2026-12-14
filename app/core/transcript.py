@@ -227,6 +227,70 @@ def fetch_video_metadata(video_id: str) -> dict:
 
 # ── Transcript Fetch ───────────────────────────────────────────────────────────
 
+def _fetch_transcript_via_supadata(video_id: str):
+    """
+    Fallback transcript fetcher using Supadata API (https://api.supadata.ai).
+    Solves YouTube cloud datacenter IP blocks on Render/AWS/GCP.
+    Requires SUPADATA_API_KEY in environment.
+    Returns (raw_segments, detected_language, was_translated).
+    """
+    api_key = os.environ.get("SUPADATA_API_KEY", "").strip()
+    if not api_key:
+        raise RuntimeError("SUPADATA_API_KEY is not configured.")
+
+    endpoint = "https://api.supadata.ai/v1/youtube/transcript"
+    video_url = f"https://www.youtube.com/watch?v={video_id}"
+    headers = {"x-api-key": api_key}
+
+    def _call(lang_code: str):
+        return httpx.get(
+            endpoint,
+            params={"url": video_url, "lang": lang_code, "text": "false"},
+            headers=headers,
+            timeout=30.0,
+        )
+
+    print(f"[transcript] Falling back to Supadata API for '{video_id}'...")
+    resp = _call("en")
+    data = resp.json() if resp.headers.get("content-type", "").startswith("application/json") else {}
+
+    # If English isn't directly available, retry with the first available language
+    if (resp.status_code == 206 or not data.get("content")) and data.get("availableLangs"):
+        alt_lang = data["availableLangs"][0]
+        print(f"[transcript] Supadata retrying with available language '{alt_lang}'...")
+        resp = _call(alt_lang)
+        data = resp.json() if resp.headers.get("content-type", "").startswith("application/json") else {}
+
+    if resp.status_code >= 400:
+        err_msg = data.get("message") or data.get("error") or resp.text[:200]
+        if resp.status_code == 404 or "unavailable" in str(err_msg).lower():
+            raise ValueError(f"No transcript available for this video ({err_msg}).")
+        raise RuntimeError(f"Supadata API error ({resp.status_code}): {err_msg}")
+
+    items = data.get("content")
+    if not isinstance(items, list) or not items:
+        raise ValueError("Supadata returned no transcript segments for this video.")
+
+    raw_segments = [
+        {
+            "text": item.get("text", ""),
+            "start": float(item.get("offset", 0)) / 1000.0,
+            "duration": float(item.get("duration", 0)) / 1000.0,
+        }
+        for item in items
+    ]
+
+    detected_language = (data.get("lang") or "en").strip()
+    was_translated = False
+    if not detected_language.lower().startswith("en"):
+        print(f"[transcript] Supadata returned '{detected_language}'. Translating to English...")
+        raw_segments = _translate_segments(raw_segments, detected_language)
+        was_translated = True
+
+    print(f"[transcript] [OK] Supadata fetched {len(raw_segments)} segments (lang={detected_language}).")
+    return raw_segments, detected_language, was_translated
+
+
 def fetch_transcript(youtube_url: str) -> dict:
     """
     Main entry point. Takes any YouTube URL and returns structured transcript data.
@@ -256,9 +320,22 @@ def fetch_transcript(youtube_url: str) -> dict:
     print(f"[transcript] Video title: {metadata['title']}")
 
     # Step 3: Fetch transcript with multi-language fallback
-    # Use browser cookies to bypass YouTube IP blocks (looks like a real browser request)
-    http_session = _build_youtube_session()
-    api = YouTubeTranscriptApi(http_client=http_session)
+    # Prefer Webshare rotating residential proxy if configured, else cookie/plain session
+    webshare_user = os.environ.get("WEBSHARE_PROXY_USER", "").strip()
+    webshare_pass = os.environ.get("WEBSHARE_PROXY_PASS", "").strip()
+    if webshare_user and webshare_pass:
+        from youtube_transcript_api.proxies import WebshareProxyConfig
+        api = YouTubeTranscriptApi(
+            proxy_config=WebshareProxyConfig(
+                proxy_username=webshare_user,
+                proxy_password=webshare_pass,
+            )
+        )
+        print("[transcript] Using WebshareProxyConfig for YouTube transcript request.")
+    else:
+        http_session = _build_youtube_session()
+        api = YouTubeTranscriptApi(http_client=http_session)
+
     raw_segments = None
     detected_language = "en"
     was_translated = False
@@ -337,7 +414,22 @@ def fetch_transcript(youtube_url: str) -> dict:
     except ValueError:
         raise
     except Exception as e:
-        raise RuntimeError(f"Unexpected error fetching transcript: {str(e)}")
+        if os.environ.get("SUPADATA_API_KEY", "").strip():
+            print(f"[transcript] Direct YouTube fetch failed ({e}). Trying Supadata fallback...")
+            try:
+                raw_segments, detected_language, was_translated = _fetch_transcript_via_supadata(video_id)
+            except ValueError:
+                raise
+            except Exception as supa_err:
+                raise RuntimeError(f"YouTube direct fetch and Supadata fallback failed: {supa_err}")
+        else:
+            err_str = str(e)
+            if "blocking requests from your IP" in err_str or "cloud providers" in err_str:
+                raise RuntimeError(
+                    "YouTube blocked the cloud server IP. Set SUPADATA_API_KEY (free at supadata.ai) "
+                    "or WEBSHARE_PROXY_USER / WEBSHARE_PROXY_PASS in your environment variables."
+                )
+            raise RuntimeError(f"Unexpected error fetching transcript: {err_str}")
 
     if raw_segments is None:
         raise ValueError("Failed to fetch transcript from all strategies.")
