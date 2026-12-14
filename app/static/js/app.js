@@ -180,7 +180,7 @@ function renderUserWidget(user) {
 
     const dropStatsEl = document.getElementById("dropdown-stats");
     if (dropStatsEl) {
-      dropStatsEl.textContent = `⚡ ${user.video_count || 0} lectures in library`;
+      dropStatsEl.textContent = `${user.video_count || 0} lectures saved`;
     }
   } else {
     showElement(loggedOutBox);
@@ -472,9 +472,9 @@ async function executeVideoProcessing(url, btnId, loaderId, errorId) {
     }
 
     if (data.from_cache) {
-      showToast(`⚡ Loaded from cache — 0 embedding API calls used!`, "info");
+      showToast("Loaded from your library", "info");
     } else {
-      showToast(`✅ Successfully indexed ${data.chunk_count} lecture chunks!`);
+      showToast(`Indexed ${data.chunk_count} lecture sections`);
     }
 
   } catch (err) {
@@ -499,9 +499,9 @@ function updateUIForLoadedVideo(data) {
   const sidebarTitle = document.getElementById("sidebar-video-title");
   if (sidebarTitle) sidebarTitle.textContent = title;
   const sidebarChunks = document.getElementById("sidebar-video-chunks");
-  if (sidebarChunks) sidebarChunks.textContent = `${data.chunk_count} indexed chunks`;
+  if (sidebarChunks) sidebarChunks.textContent = `${data.chunk_count} sections`;
   const chunkBadge = document.getElementById("chunk-count-badge");
-  if (chunkBadge) chunkBadge.textContent = `${data.chunk_count} Chunks`;
+  if (chunkBadge) chunkBadge.textContent = `${data.chunk_count} sections`;
 
   const activeDeleteBtn = document.getElementById("active-video-delete-btn");
   if (activeDeleteBtn) activeDeleteBtn.classList.remove("hidden");
@@ -525,6 +525,9 @@ function updateUIForLoadedVideo(data) {
 
 function goToMainPage() {
   switchMainView("onboarding");
+  closeMobileSidebar();
+  const topbarTitle = document.getElementById("topbar-title");
+  if (topbarTitle && !currentVideoId) topbarTitle.textContent = "New lecture";
   const input = document.getElementById("youtube-url-input");
   if (input) input.focus();
 }
@@ -589,7 +592,7 @@ function renderLibraryUI(videos) {
         <div class="library-item-meta">
           <div class="library-item-title">${safeTitle}</div>
           <div class="library-item-sub">
-            <span>${v.chunk_count} chunks</span>
+            <span>${v.chunk_count} sections</span>
             ${date ? `<span>·</span><span>${date}</span>` : ""}
           </div>
         </div>
@@ -610,6 +613,7 @@ function handleLibraryCardClick(videoId) {
   const video = cachedLibraryVideos.find(v => String(v.video_id) === String(videoId));
   if (video) {
     loadVideoFromLibrary(video.video_id, video.youtube_video_id, video.title, video.chunk_count);
+    closeMobileSidebar();
   }
 }
 
@@ -689,11 +693,11 @@ async function confirmDeleteVideo() {
 
       // Reset sidebar & topbar text
       const topbarTitle = document.getElementById("topbar-title");
-      if (topbarTitle) topbarTitle.textContent = "Ready for lecture";
+      if (topbarTitle) topbarTitle.textContent = "New lecture";
       const sidebarTitle = document.getElementById("sidebar-video-title");
       if (sidebarTitle) sidebarTitle.textContent = "No lecture selected";
       const sidebarChunks = document.getElementById("sidebar-video-chunks");
-      if (sidebarChunks) sidebarChunks.textContent = "Paste a URL to start";
+      if (sidebarChunks) sidebarChunks.textContent = "Paste a URL to begin";
       const activeDeleteBtn = document.getElementById("active-video-delete-btn");
       if (activeDeleteBtn) activeDeleteBtn.classList.add("hidden");
 
@@ -706,7 +710,7 @@ async function confirmDeleteVideo() {
 
     closeDeleteVideoModal();
     await loadLibrary();
-    showToast(`🗑️ "${targetTitle}" removed from database`, "info");
+    showToast(`Removed "${targetTitle}"`, "info");
 
   } catch (err) {
     console.error("[Delete Video] Error:", err);
@@ -743,7 +747,7 @@ async function loadVideoFromLibrary(videoId, youtubeId, title, chunkCount, isAut
   fetchAndDisplaySavedNotes(videoId);
 
   if (!isAutoRestore) {
-    showToast(`⚡ Loaded "${currentVideoTitle}" (0 API calls)`, "info");
+    showToast(`Loaded "${currentVideoTitle}"`, "info");
   }
 }
 
@@ -754,52 +758,48 @@ function renderChatWelcomeState(title, chunkCount) {
   const lectureTitle = title || currentVideoTitle || "Current Lecture";
   const safeTitle = escapeHtml(lectureTitle);
   const chunks = chunkCount || (allTranscriptSegments ? allTranscriptSegments.length : 0);
-  const chunkText = chunks > 0 ? `<strong>${chunks} indexed chunks</strong>` : "complete lecture transcript";
+  const chunkText = chunks > 0 ? `<strong>${chunks} sections</strong>` : "full transcript";
 
   container.innerHTML = `
     <div class="chat-welcome-card">
       <div class="welcome-header">
-        <div class="welcome-badge">
-          <span class="welcome-sparkle">✨</span>
-          <span>AI Lecture Tutor Ready</span>
-        </div>
         <h3 class="welcome-title">Ask anything about this lecture</h3>
         <p class="welcome-subtitle">
-          I've indexed the ${chunkText} for <em>"${safeTitle}"</em> with exact timestamp citations. Ask a question, or pick a study action below:
+          Indexed ${chunkText} for <em>"${safeTitle}"</em> with timestamp citations. Choose a starter prompt or ask your own question below.
         </p>
       </div>
 
       <div class="welcome-cards-grid">
         <div class="welcome-action-card" onclick="askQuickPrompt('Explain the core concept and main idea of this lecture in simple terms')">
           <div class="action-card-header">
-            <span class="action-card-icon">💡</span>
+            <span class="action-card-icon"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"></circle><path d="M9.09 9a3 3 0 0 1 5.83 1c0 2-3 3-3 3"></path><line x1="12" y1="17" x2="12.01" y2="17"></line></svg></span>
             <span class="action-card-title">Core Concept Breakdown</span>
           </div>
-          <p class="action-card-desc">Get a clear, beginner-friendly explanation of what this lecture teaches.</p>
+          <p class="action-card-desc">Plain-language overview of the lecture's central thesis.</p>
         </div>
 
         <div class="welcome-action-card" onclick="askQuickPrompt('Summarize all key formulas, terms, and definitions with timestamps')">
           <div class="action-card-header">
-            <span class="action-card-icon">📝</span>
-            <span class="action-card-title">Key Definitions & Formulas</span>
+            <span class="action-card-icon"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20"></path><path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2z"></path></svg></span>
+            <span class="action-card-title">Definitions &amp; Formulas</span>
           </div>
-          <p class="action-card-desc">Quick reference list of critical terminology and formulas.</p>
+          <p class="action-card-desc">Extract key terminology, equations, and reference points.</p>
         </div>
 
         <div class="welcome-action-card" onclick="askQuickPrompt('What are the code examples or practical steps demonstrated in this video?')">
           <div class="action-card-header">
-            <span class="action-card-icon">💻</span>
-            <span class="action-card-title">Code & Implementations</span>
+            <span class="action-card-icon"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><polyline points="16 18 22 12 16 6"></polyline><polyline points="8 6 2 12 8 18"></polyline></svg></span>
+            <span class="action-card-title">Examples &amp; Walkthroughs</span>
           </div>
-          <p class="action-card-desc">Review step-by-step code snippets and practical demos.</p>
+          <p class="action-card-desc">Step-by-step code snippets and worked demonstrations.</p>
         </div>
 
         <div class="welcome-action-card" onclick="askQuickPrompt('Give me 3 important interview and exam questions based on this video')">
           <div class="action-card-header">
-            <span class="action-card-icon">🎯</span>
-            <span class="action-card-title">Exam & Interview Prep</span>
+            <span class="action-card-icon"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M9 11l3 3L22 4"></path><path d="M21 12v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11"></path></svg></span>
+            <span class="action-card-title">Exam &amp; Interview Prep</span>
           </div>
-          <p class="action-card-desc">Test your understanding with targeted questions from the lecture.</p>
+          <p class="action-card-desc">Check understanding with targeted review questions.</p>
         </div>
       </div>
     </div>
@@ -983,7 +983,7 @@ async function sendChatMessage() {
     removeTypingIndicator(typingId);
 
     if (!response.ok) {
-      appendChatBubble(`⚠️ ${data.detail || "Error generating response."}`, "bot", []);
+      appendChatBubble(`${data.detail || "Error generating response."}`, "bot", []);
       return;
     }
 
@@ -991,7 +991,7 @@ async function sendChatMessage() {
 
   } catch (err) {
     removeTypingIndicator(typingId);
-    appendChatBubble("⚠️ Network error. Please check your connection and try again.", "bot", []);
+    appendChatBubble("Network error. Please check your connection and try again.", "bot", []);
   } finally {
     sendBtn.disabled = false;
     textarea.focus();
@@ -1024,11 +1024,13 @@ function appendChatBubble(text, role, citations = []) {
   row.className = `chat-bubble-row ${role === "user" ? "user-row" : "bot-row"}`;
 
 
+const BOT_MARK_SVG = `<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 2L2 7L12 12L22 7L12 2Z"/><path d="M2 17L12 22L22 17"/><path d="M2 12L12 17L22 12"/></svg>`;
+
   if (role === "bot") {
     row.innerHTML = `
-      <div class="bot-avatar"><span>✨</span></div>
+      <div class="bot-avatar">${BOT_MARK_SVG}</div>
       <div class="bubble-content bot-bubble">
-        <div class="bot-author">LectureMind AI</div>
+        <div class="bot-author">LectureMind</div>
         <div class="bubble-markdown">${renderMarkdownFull(text)}</div>
         ${renderCitationsHtml(citations)}
       </div>
@@ -1065,7 +1067,7 @@ function showTypingIndicator() {
   row.className = "chat-bubble-row bot-row";
   row.id = id;
   row.innerHTML = `
-    <div class="bot-avatar"><span>✨</span></div>
+    <div class="bot-avatar"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 2L2 7L12 12L22 7L12 2Z"/><path d="M2 17L12 22L22 17"/><path d="M2 12L12 17L22 12"/></svg></div>
     <div class="bubble-content bot-bubble">
       <div class="typing-dots">
         <div class="typing-dot"></div>
@@ -1129,6 +1131,7 @@ function switchMainTab(tabKey) {
     const quizCanvas = document.querySelector(".dedicated-quiz-canvas");
     if (quizCanvas) quizCanvas.scrollTop = 0;
   }
+  closeMobileSidebar();
 }
 
 
@@ -1165,7 +1168,26 @@ function closeNewVideoModal() {
 function toggleSidebar() {
   const sidebar = document.getElementById("sidebar");
   if (!sidebar) return;
+  if (window.innerWidth <= 900) {
+    toggleMobileSidebar();
+    return;
+  }
   sidebar.classList.toggle("collapsed");
+}
+
+function toggleMobileSidebar() {
+  const sidebar = document.getElementById("sidebar");
+  const backdrop = document.getElementById("mobile-sidebar-backdrop");
+  if (!sidebar) return;
+  const open = sidebar.classList.toggle("mobile-open");
+  if (backdrop) backdrop.classList.toggle("hidden", !open);
+}
+
+function closeMobileSidebar() {
+  const sidebar = document.getElementById("sidebar");
+  const backdrop = document.getElementById("mobile-sidebar-backdrop");
+  if (sidebar) sidebar.classList.remove("mobile-open");
+  if (backdrop) backdrop.classList.add("hidden");
 }
 
 function toggleSidebarIfCollapsed(event) {
@@ -1401,8 +1423,8 @@ async function copyFullNotes() {
     await navigator.clipboard.writeText(currentNotesContent);
     const label = document.getElementById("copy-notes-label");
     const originalText = label ? label.textContent : "Copy Notes";
-    if (label) label.textContent = "✓ Copied!";
-    showToast("Master notes copied to clipboard!", "info");
+    if (label) label.textContent = "Copied";
+    showToast("Notes copied to clipboard", "info");
     setTimeout(() => {
       if (label) label.textContent = originalText;
     }, 2000);
@@ -1550,7 +1572,7 @@ function renderMarkdownFull(text) {
 
     return `<div class="notes-code-block" id="${blockId}">` +
       `<div class="code-block-header">` +
-        `<span class="code-lang-label">💻 ${displayLang}</span>` +
+        `<span class="code-lang-label"><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="16 18 22 12 16 6"></polyline><polyline points="8 6 2 12 8 18"></polyline></svg> ${displayLang}</span>` +
         `<button class="code-copy-btn" onclick="copyCodeBlock('${blockId}')" title="Copy code">` +
           `<svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">` +
             `<rect x="9" y="9" width="13" height="13" rx="2" ry="2"></rect>` +
@@ -1848,9 +1870,13 @@ function renderQuizResults(results) {
       ? `<button class="ts-pill inline-ts" onclick="seekTo(${pq.timestamp})">▶ ${formatTime(pq.timestamp)}</button>`
       : "";
 
+    const badgeIcon = pq.is_correct
+      ? `<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><polyline points="20 6 9 17 4 12"></polyline></svg>`
+      : `<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><line x1="18" y1="6" x2="6" y2="18"></line><line x1="6" y1="6" x2="18" y2="18"></line></svg>`;
+
     item.innerHTML = `
       <div class="result-header">
-        <span class="result-badge">${pq.is_correct ? "✅" : "❌"}</span>
+        <span class="result-badge ${pq.is_correct ? "is-correct" : "is-wrong"}">${badgeIcon}</span>
         <span class="result-q-num">Q${idx + 1}</span>
         <span class="result-q-text">${escapeHtml(pq.question)}</span>
         ${tsButton}
@@ -1860,13 +1886,13 @@ function renderQuizResults(results) {
           <div class="result-option ${i === pq.correct_index ? "correct-opt" : i === pq.selected_index && !pq.is_correct ? "wrong-opt" : ""}">
             <span class="option-letter">${String.fromCharCode(65 + i)}</span>
             <span>${escapeHtml(opt)}</span>
-            ${i === pq.correct_index ? '<span class="opt-tag correct-tag">✓ Correct</span>' : ""}
-            ${i === pq.selected_index && !pq.is_correct ? '<span class="opt-tag wrong-tag">✗ Your answer</span>' : ""}
+            ${i === pq.correct_index ? '<span class="opt-tag correct-tag">Correct</span>' : ""}
+            ${i === pq.selected_index && !pq.is_correct ? '<span class="opt-tag wrong-tag">Your answer</span>' : ""}
           </div>
         `).join("")}
       </div>
       <div class="result-explanation">
-        <span class="exp-icon">💡</span>
+        <span class="exp-icon"><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="12" cy="12" r="10"></circle><line x1="12" y1="16" x2="12" y2="12"></line><line x1="12" y1="8" x2="12.01" y2="8"></line></svg></span>
         <span>${escapeHtml(pq.explanation)}</span>
       </div>
     `;
@@ -1877,8 +1903,8 @@ function renderQuizResults(results) {
   hideElement(document.getElementById("quiz-questions-area"));
   showElement(document.getElementById("quiz-results-area"));
 
-  const grade = percentage >= 80 ? "Excellent! 🎉" : percentage >= 60 ? "Good job! 👍" : "Keep studying! 📚";
-  showToast(`${grade} You scored ${percentage}% (${correct_count}/${total})`, "info");
+  const grade = percentage >= 80 ? "Strong score." : percentage >= 60 ? "Solid attempt." : "Review the explanations below.";
+  showToast(`${grade} ${percentage}% (${correct_count}/${total})`, "info");
 }
 
 function retakeQuiz() {
@@ -1904,7 +1930,7 @@ function toggleTheme() {
   const newTheme = isLight ? "obsidian" : "light";
   applyTheme(newTheme);
   localStorage.setItem("lecturemind_theme", newTheme);
-  showToast(`Switched to ${newTheme === "light" ? "ThetaWave Light" : "Obsidian Dark"} theme`);
+  showToast(`Switched to ${newTheme === "light" ? "Light" : "Dark"} mode`);
 }
 
 function applyTheme(themeName) {

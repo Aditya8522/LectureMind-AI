@@ -3,22 +3,15 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>LectureMind AI — Intelligent YouTube Lecture Companion</title>
+  <title>LectureMind — Interactive YouTube Lecture Workspace</title>
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800&family=JetBrains+Mono:wght@400;500;600&display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600&display=swap" rel="stylesheet">
   <!-- Prevent browsers from caching stale JS/CSS — always fetch latest -->
   <meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate" />
   <meta http-equiv="Pragma" content="no-cache" />
   <meta http-equiv="Expires" content="0" />
-  <link rel="stylesheet" href="/static/css/style.css?v=20260824_brand_icon_sized" />
-
-
-
-
-
-
-
+  <link rel="stylesheet" href="/static/css/style.css?v=20261214_pro_ui" />
 
   <!-- KaTeX — LaTeX math rendering for Smart Notes formulas -->
   <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.css" crossorigin="anonymous">
@@ -28,35 +21,31 @@
   <!-- YouTube IFrame API for seeking video to exact timestamps -->
   <script src="https://www.youtube.com/iframe_api"></script>
 </head>
-<body class="theme-obsidian">
+<body class="theme-light">
+
+  <!-- Mobile Sidebar Backdrop -->
+  <div id="mobile-sidebar-backdrop" class="mobile-sidebar-backdrop hidden" onclick="closeMobileSidebar()"></div>
 
   <!-- ══════════════════════════ APP SHELL ══════════════════════════ -->
   <div class="app-layout">
 
-    <!-- ── LEFT SIDEBAR (ThetaWave Inspired) ── -->
+    <!-- ── LEFT SIDEBAR ── -->
     <aside class="app-sidebar" id="sidebar">
       <div class="sidebar-header">
-        <div class="brand" onclick="toggleSidebarIfCollapsed(event)" style="cursor: pointer;" title="LectureMind AI">
+        <div class="brand" onclick="toggleSidebarIfCollapsed(event)" title="LectureMind">
           <div class="brand-icon">
-            <svg width="26" height="26" viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg">
-              <path d="M12 2L2 7L12 12L22 7L12 2Z" stroke="url(#brand-grad)" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
-              <path d="M2 17L12 22L22 17" stroke="url(#brand-grad)" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
-              <path d="M2 12L12 17L22 12" stroke="url(#brand-grad)" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
-              <defs>
-                <linearGradient id="brand-grad" x1="2" y1="2" x2="22" y2="22" gradientUnits="userSpaceOnUse">
-                  <stop stop-color="#818CF8"/>
-                  <stop offset="1" stop-color="#6366F1"/>
-                </linearGradient>
-              </defs>
+            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+              <path d="M12 2L2 7L12 12L22 7L12 2Z"/>
+              <path d="M2 17L12 22L22 17"/>
+              <path d="M2 12L12 17L22 12"/>
             </svg>
           </div>
           <div class="brand-text">
             <span class="brand-title">LectureMind</span>
           </div>
         </div>
-        <!-- ThetaWave Style Collapse Button in Header -->
-        <button class="sidebar-header-collapse-btn" onclick="toggleSidebar()" title="Collapse Sidebar">
-          <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+        <button class="sidebar-header-collapse-btn" onclick="toggleSidebar()" title="Collapse sidebar">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
             <rect width="18" height="18" x="3" y="3" rx="2" ry="2"/>
             <line x1="9" y1="3" x2="9" y2="21"/>
             <path d="m14 9-3 3 3 3"/>
@@ -64,13 +53,10 @@
         </button>
       </div>
 
-
-
-
       <!-- New Lecture CTA -->
       <div class="sidebar-action">
         <button class="btn btn-gradient-primary w-full" onclick="openNewVideoModal()">
-          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5">
+          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
             <line x1="12" y1="5" x2="12" y2="19"></line>
             <line x1="5" y1="12" x2="19" y2="12"></line>
           </svg>
@@ -80,17 +66,16 @@
 
       <!-- Navigation Links -->
       <nav class="sidebar-nav">
-        <div class="nav-section-label">STUDY WORKSPACE</div>
+        <div class="nav-section-label">Workspace</div>
         <button class="nav-item active" id="nav-chat" onclick="switchMainTab('chat')">
-          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
             <path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"></path>
           </svg>
-          <span>AI Tutor Chat</span>
-          <span class="nav-indicator"></span>
+          <span>Tutor Chat</span>
         </button>
 
         <button class="nav-item" id="nav-notes" onclick="switchMainTab('notes')">
-          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
             <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"></path>
             <polyline points="14 2 14 8 20 8"></polyline>
             <line x1="16" y1="13" x2="8" y2="13"></line>
@@ -101,15 +86,15 @@
         </button>
 
         <button class="nav-item" id="nav-quiz" onclick="switchMainTab('quiz')">
-          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-            <circle cx="12" cy="12" r="10"></circle>
-            <polygon points="10 8 16 12 10 16 10 8"></polygon>
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M9 11l3 3L22 4"></path>
+            <path d="M21 12v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11"></path>
           </svg>
           <span>Practice Quiz</span>
         </button>
 
         <button class="nav-item" id="nav-transcript" onclick="switchMainTab('transcript')">
-          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
             <line x1="8" y1="6" x2="21" y2="6"></line>
             <line x1="8" y1="12" x2="21" y2="12"></line>
             <line x1="8" y1="18" x2="21" y2="18"></line>
@@ -123,15 +108,15 @@
 
       <!-- Active Video Card in Sidebar -->
       <div class="sidebar-recent" id="sidebar-recent-card">
-        <div class="nav-section-label">ACTIVE LECTURE</div>
+        <div class="nav-section-label">Active Lecture</div>
         <div class="active-video-card" id="active-video-badge">
           <div class="video-dot-status"></div>
           <div class="active-video-meta">
             <div class="active-video-name" id="sidebar-video-title">No lecture selected</div>
-            <div class="active-video-chunks" id="sidebar-video-chunks">Paste a URL to start</div>
+            <div class="active-video-chunks" id="sidebar-video-chunks">Paste a URL to begin</div>
           </div>
-          <button class="active-video-delete-btn hidden" id="active-video-delete-btn" title="Delete Active Lecture" onclick="handleActiveVideoDelete(event)">
-            <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+          <button class="active-video-delete-btn hidden" id="active-video-delete-btn" title="Delete active lecture" onclick="handleActiveVideoDelete(event)">
+            <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
               <polyline points="3 6 5 6 21 6"></polyline>
               <path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"></path>
             </svg>
@@ -139,38 +124,39 @@
         </div>
       </div>
 
-
-      <!-- Previous Lectures (ChromaDB + SQLite) -->
+      <!-- Library -->
       <div class="sidebar-library" id="sidebar-library">
-        <div class="nav-section-label" style="display:flex;align-items:center;justify-content:space-between;">
-          <span>PREVIOUS LECTURES</span>
+        <div class="nav-section-label nav-section-row">
+          <span>Library</span>
           <span class="library-count-badge" id="library-count-badge"></span>
         </div>
         <div class="library-list" id="library-list">
           <div class="library-empty" id="library-empty">
-            <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" opacity="0.35"><path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20"></path><path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2z"></path></svg>
-            <span>No previous lectures</span>
+            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" opacity="0.45">
+              <path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20"></path>
+              <path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2z"></path>
+            </svg>
+            <span>No saved lectures</span>
           </div>
         </div>
       </div>
 
-
-      <!-- Bottom-Left User Profile / Login Widget (ThetaWave Style) -->
+      <!-- Bottom-Left User Profile / Login Widget -->
       <div class="sidebar-user-section" id="sidebar-user-section">
         <!-- Logged Out State -->
         <div id="user-widget-logged-out" class="user-widget-box">
           <button class="btn-sidebar-login" onclick="openAuthModal('login')">
             <div class="user-login-icon">
-              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+              <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
                 <path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"></path>
                 <circle cx="12" cy="7" r="4"></circle>
               </svg>
             </div>
             <div class="user-login-meta">
-              <span class="user-login-title">Sign In / Register</span>
-              <span class="user-login-sub">Save study history</span>
+              <span class="user-login-title">Sign in</span>
+              <span class="user-login-sub">Save your library & notes</span>
             </div>
-            <svg class="login-chevron" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+            <svg class="login-chevron" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
               <polyline points="9 18 15 12 9 6"></polyline>
             </svg>
           </button>
@@ -184,11 +170,11 @@
               <div class="user-profile-name" id="sidebar-user-name">User Account</div>
               <div class="user-profile-email" id="sidebar-user-email">user@lecturemind.ai</div>
             </div>
-            <button class="user-menu-btn" title="Account Menu">
+            <button class="user-menu-btn" title="Account menu" type="button">
               <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-                <circle cx="12" cy="12" r="1.5"></circle>
-                <circle cx="12" cy="5" r="1.5"></circle>
-                <circle cx="12" cy="19" r="1.5"></circle>
+                <circle cx="12" cy="12" r="1.25"></circle>
+                <circle cx="12" cy="5" r="1.25"></circle>
+                <circle cx="12" cy="19" r="1.25"></circle>
               </svg>
             </button>
           </div>
@@ -198,17 +184,17 @@
             <div class="dropdown-user-header">
               <div class="dropdown-name" id="dropdown-user-name">User Account</div>
               <div class="dropdown-email" id="dropdown-user-email">user@lecturemind.ai</div>
-              <div class="dropdown-stat-badge" id="dropdown-stats">⚡ 0 lectures indexed</div>
+              <div class="dropdown-stat-badge" id="dropdown-stats">0 lectures saved</div>
             </div>
             <div class="dropdown-hr"></div>
 
             <button class="dropdown-btn-item" onclick="openNewVideoModal(); closeUserDropdown();">
-              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="12" y1="5" x2="12" y2="19"></line><line x1="5" y1="12" x2="19" y2="12"></line></svg>
+              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><line x1="12" y1="5" x2="12" y2="19"></line><line x1="5" y1="12" x2="19" y2="12"></line></svg>
               <span>New Lecture</span>
             </button>
             <button class="dropdown-btn-item text-danger" onclick="handleLogout()">
-              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"></path><polyline points="16 17 21 12 16 7"></polyline><line x1="21" y1="12" x2="9" y2="12"></line></svg>
-              <span>Log Out</span>
+              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"></path><polyline points="16 17 21 12 16 7"></polyline><line x1="21" y1="12" x2="9" y2="12"></line></svg>
+              <span>Log out</span>
             </button>
           </div>
         </div>
@@ -222,29 +208,28 @@
       <!-- Top Header Bar -->
       <header class="topbar">
         <div class="topbar-left">
+          <button class="mobile-menu-btn" onclick="toggleMobileSidebar()" title="Open menu" aria-label="Open navigation">
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+              <line x1="3" y1="6" x2="21" y2="6"></line>
+              <line x1="3" y1="12" x2="21" y2="12"></line>
+              <line x1="3" y1="18" x2="21" y2="18"></line>
+            </svg>
+          </button>
           <div class="breadcrumb">
-            <span class="breadcrumb-root" onclick="goToMainPage()" style="cursor: pointer;" title="Go to Main Page">LectureMind</span>
+            <span class="breadcrumb-root" onclick="goToMainPage()" title="Return to home">LectureMind</span>
             <span class="breadcrumb-sep">/</span>
-            <span class="breadcrumb-title" id="topbar-title">Ready for lecture</span>
+            <span class="breadcrumb-title" id="topbar-title">New lecture</span>
           </div>
         </div>
 
         <div class="topbar-right">
-          <button class="btn btn-theme-toggle" id="theme-toggle-btn" onclick="toggleTheme()" title="Switch to Light / Dark mode">
+          <button class="btn btn-theme-toggle" id="theme-toggle-btn" onclick="toggleTheme()" title="Switch appearance">
             <span class="theme-icon" id="theme-icon-container">
-              <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-                <circle cx="12" cy="12" r="5"></circle>
-                <line x1="12" y1="1" x2="12" y2="3"></line>
-                <line x1="12" y1="21" x2="12" y2="23"></line>
-                <line x1="4.22" y1="4.22" x2="5.64" y2="5.64"></line>
-                <line x1="18.36" y1="18.36" x2="19.78" y2="19.78"></line>
-                <line x1="1" y1="12" x2="3" y2="12"></line>
-                <line x1="21" y1="12" x2="23" y2="12"></line>
-                <line x1="4.22" y1="19.78" x2="5.64" y2="18.36"></line>
-                <line x1="18.36" y1="5.64" x2="19.78" y2="4.22"></line>
+              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+                <path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"></path>
               </svg>
             </span>
-            <span id="theme-toggle-label">Light Mode</span>
+            <span id="theme-toggle-label">Dark Mode</span>
           </button>
         </div>
       </header>
@@ -252,42 +237,35 @@
       <!-- ── WORKSPACE ── -->
       <main class="workspace-container">
 
-        <!-- VIEW 1: HERO / ONBOARDING (when no video is loaded yet) -->
+        <!-- VIEW 1: HOME / ONBOARDING -->
         <section id="onboarding-view" class="onboarding-view">
-          <div class="hero-glow-bg"></div>
-          
           <div class="onboarding-card">
-            <div class="hero-pill">
-              <span class="hero-sparkle">✨</span>
-              <span>Next-Gen RAG Study Platform</span>
-            </div>
-
             <h1 class="hero-heading">
-              Turn YouTube Lectures into <span class="gradient-text">Interactive Knowledge</span>
+              Study any YouTube lecture, interactively.
             </h1>
             <p class="hero-subheading">
-              Paste any lecture URL. We extract timestamps, embed semantic chunks in ChromaDB, and let you ask grounded questions with exact moment citations.
+              Paste a lecture link to get timestamp-cited Q&amp;A, structured study notes, and practice quizzes.
             </p>
 
             <!-- URL Input Bar -->
             <div class="hero-input-box">
-              <div class="input-icon-wrapper">
-                <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#818CF8" stroke-width="2">
-                  <path d="M22.54 6.42a2.78 2.78 0 0 0-1.94-2C18.88 4 12 4 12 4s-6.88 0-8.6.46a2.78 2.78 0 0 0-1.94 2A29 29 0 0 0 1 11.75a29 29 0 0 0 .46 5.33A2.78 2.78 0 0 0 3.4 19c1.72.46 8.6.46 8.6.46s6.88 0 8.6-.46a2.78 2.78 0 0 0 1.94-2 29 29 0 0 0 .46-5.25 29 29 0 0 0-.46-5.33z"></path>
-                  <polygon points="9.75 15.02 15.5 11.75 9.75 8.48 9.75 15.02" fill="#818CF8"></polygon>
+              <div class="input-icon-wrapper" aria-hidden="true">
+                <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+                  <path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71"></path>
+                  <path d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71"></path>
                 </svg>
               </div>
               <input
                 type="text"
                 id="youtube-url-input"
                 class="hero-url-input"
-                placeholder="Paste YouTube lecture URL (e.g. https://youtube.com/watch?v=...)"
+                placeholder="Paste a YouTube URL (https://youtube.com/watch?v=...)"
                 autocomplete="off"
               />
 
               <button id="hero-process-btn" class="btn btn-hero-submit" onclick="handleProcessVideo()">
-                <span>Analyze Lecture</span>
-                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5">
+                <span>Analyze</span>
+                <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
                   <line x1="5" y1="12" x2="19" y2="12"></line>
                   <polyline points="12 5 19 12 12 19"></polyline>
                 </svg>
@@ -302,8 +280,8 @@
               <div class="processing-header">
                 <div class="spinner-ring"></div>
                 <div class="processing-info">
-                  <div class="processing-title" id="loader-title">Ingesting Lecture Transcript...</div>
-                  <div class="processing-subtitle" id="loader-subtitle">Fetching captions, calculating timestamp boundaries & generating 3072-dim embeddings</div>
+                  <div class="processing-title" id="loader-title">Processing lecture transcript...</div>
+                  <div class="processing-subtitle" id="loader-subtitle">Fetching captions, aligning timestamps, and indexing chapters</div>
                 </div>
               </div>
               <div class="progress-bar-track">
@@ -313,48 +291,66 @@
 
             <!-- Quick Preset Lectures -->
             <div class="preset-section">
-              <span class="preset-label">Try popular lectures:</span>
+              <span class="preset-label">Sample lectures</span>
               <div class="preset-chips">
                 <button class="preset-chip" onclick="loadPresetUrl('https://www.youtube.com/watch?v=aircAruvnKk')">
-                  🧠 3Blue1Brown: Neural Networks
+                  <svg width="12" height="12" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><polygon points="6 3 20 12 6 21 6 3"></polygon></svg>
+                  <span>3Blue1Brown: Neural Networks</span>
                 </button>
                 <button class="preset-chip" onclick="loadPresetUrl('https://www.youtube.com/watch?v=RpLnQnurpLY')">
-                  ⚡ CS Lecture Demo
+                  <svg width="12" height="12" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><polygon points="6 3 20 12 6 21 6 3"></polygon></svg>
+                  <span>CS Lecture Demo</span>
                 </button>
                 <button class="preset-chip" onclick="loadPresetUrl('https://www.youtube.com/watch?v=kCc8FmEb1nY')">
-                  🤖 Karpathy: Building GPT
+                  <svg width="12" height="12" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><polygon points="6 3 20 12 6 21 6 3"></polygon></svg>
+                  <span>Karpathy: Building GPT</span>
                 </button>
+              </div>
+            </div>
+
+            <!-- Subtle Capability Strip -->
+            <div class="hero-capabilities" aria-label="Capabilities">
+              <div class="capability-item">
+                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"></circle><polyline points="12 6 12 12 16 14"></polyline></svg>
+                <span>Timestamped citations</span>
+              </div>
+              <span class="capability-sep" aria-hidden="true"></span>
+              <div class="capability-item">
+                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"></path><polyline points="14 2 14 8 20 8"></polyline></svg>
+                <span>Notes in Markdown, PDF &amp; Word</span>
+              </div>
+              <span class="capability-sep" aria-hidden="true"></span>
+              <div class="capability-item">
+                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"></circle><line x1="2" y1="12" x2="22" y2="12"></line><path d="M12 2a15.3 15.3 0 0 1 4 10 15.3 15.3 0 0 1-4 10 15.3 15.3 0 0 1-4-10 15.3 15.3 0 0 1 4-10z"></path></svg>
+                <span>Multilingual auto-translation</span>
               </div>
             </div>
 
           </div>
         </section>
 
-
-
-
-        <!-- VIEW 2: DUAL-PANE STUDY WORKSPACE (shown after video is loaded) -->
+        <!-- VIEW 2: DUAL-PANE STUDY WORKSPACE -->
         <section id="study-workspace" class="study-workspace hidden">
 
           <!-- ════ LEFT PANE: Video Player & Interactive Transcript ════ -->
           <div class="stage-pane video-stage-pane">
             <div class="pane-card player-card">
-              
+
               <!-- Video Player Header -->
               <div class="player-header">
                 <div class="video-meta-tag">
-                  <span class="live-pulse-badge">LIVE SYNC</span>
+                  <span class="live-pulse-badge">Synced</span>
                   <span id="player-channel-tag" class="channel-tag">Lecture Video</span>
                 </div>
                 <div class="player-actions">
                   <button class="icon-tool-btn" onclick="seekRelative(-10)" title="Rewind 10s">
-                    <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                    <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
                       <path d="M1 4v6h6"></path>
                       <path d="M3.51 15a9 9 0 1 0 2.13-9.36L1 10"></path>
                     </svg>
                   </button>
                   <button class="icon-tool-btn" onclick="seekRelative(10)" title="Forward 10s">
-                    <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                    <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
                       <path d="M23 4v6h-6"></path>
                       <path d="M20.49 15a9 9 0 1 1-2.12-9.36L23 10"></path>
                     </svg>
@@ -371,7 +367,7 @@
               <div class="video-details-row">
                 <h2 class="lecture-title-text" id="lecture-title-display">Lecture Title</h2>
                 <div class="lecture-meta-badges">
-                  <span class="meta-pill" id="chunk-count-badge">0 Chunks</span>
+                  <span class="meta-pill" id="chunk-count-badge">0 sections</span>
                   <span class="meta-pill text-emerald" id="status-pill">Ready</span>
                 </div>
               </div>
@@ -382,18 +378,22 @@
             <div class="pane-card transcript-drawer-card">
               <div class="drawer-header">
                 <div class="drawer-title-group">
-                  <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#818CF8" stroke-width="2">
-                    <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"></path>
-                    <polyline points="14 2 14 8 20 8"></polyline>
+                  <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+                    <line x1="8" y1="6" x2="21" y2="6"></line>
+                    <line x1="8" y1="12" x2="21" y2="12"></line>
+                    <line x1="8" y1="18" x2="21" y2="18"></line>
+                    <line x1="3" y1="6" x2="3.01" y2="6"></line>
+                    <line x1="3" y1="12" x2="3.01" y2="12"></line>
+                    <line x1="3" y1="18" x2="3.01" y2="18"></line>
                   </svg>
-                  <span>Timestamped Transcript</span>
+                  <span>Transcript</span>
                 </div>
                 <div class="transcript-search-wrapper">
                   <input
                     type="text"
                     id="transcript-filter-input"
                     class="transcript-filter"
-                    placeholder="Search in transcript..."
+                    placeholder="Filter transcript..."
                     oninput="filterTranscript(this.value)"
                   />
                 </div>
@@ -401,7 +401,7 @@
 
               <!-- Scrollable Segments Container -->
               <div class="transcript-segments-list" id="transcript-segments-container">
-                <div class="transcript-loading-state">Transcript synchronized with video playback...</div>
+                <div class="transcript-loading-state">Transcript synchronized with playback...</div>
               </div>
             </div>
 
@@ -411,77 +411,84 @@
           <!-- ════ RIGHT PANE / DEDICATED SESSIONS CONTAINER ════ -->
           <div class="stage-pane study-hub-pane">
 
-            <!-- ── SESSION 1: AI CHAT TUTOR (Split Screen with Video) ── -->
+            <!-- ── SESSION 1: TUTOR CHAT ── -->
             <div class="tab-content-panel active" id="panel-chat">
-              
-              <!-- Chat Pane Header (Clean ThetaWave/Obsidian Style) -->
+
               <div class="chat-pane-header">
                 <div class="chat-header-title-box">
-                  <div class="chat-sparkle-icon">✨</div>
+                  <div class="chat-header-icon">
+                    <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+                      <path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"></path>
+                    </svg>
+                  </div>
                   <div>
-                    <div class="chat-title-main">AI Lecture Tutor</div>
-                    <div class="chat-subtitle-main">Interactive grounded chat with exact timestamp citations</div>
+                    <div class="chat-title-main">Tutor Chat</div>
+                    <div class="chat-subtitle-main">Grounded answers with timestamp citations</div>
                   </div>
                 </div>
                 <div class="chat-header-actions">
-                  <button class="btn btn-glass-sm" onclick="switchMainTab('notes')" title="Open Dedicated Full-Screen Notes Workspace">
-                    <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"></path><polyline points="14 2 14 8 20 8"></polyline></svg>
-                    <span>Smart Notes</span>
+                  <button class="btn btn-glass-sm" onclick="switchMainTab('notes')" title="Open Smart Notes">
+                    <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"></path><polyline points="14 2 14 8 20 8"></polyline></svg>
+                    <span>Notes</span>
                   </button>
-                  <button class="btn btn-glass-sm" onclick="switchMainTab('quiz')" title="Open Dedicated Quiz Arena">
-                    <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"></circle><polygon points="10 8 16 12 10 16 10 8"></polygon></svg>
-                    <span>Practice Quiz</span>
+                  <button class="btn btn-glass-sm" onclick="switchMainTab('quiz')" title="Open Practice Quiz">
+                    <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M9 11l3 3L22 4"></path><path d="M21 12v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11"></path></svg>
+                    <span>Quiz</span>
                   </button>
                 </div>
               </div>
 
               <!-- Chat Conversation Scroll Area -->
               <div class="chat-thread" id="chat-messages-container">
-                
-                <!-- Initial Assistant Welcome Card -->
+
+                <!-- Initial Welcome State -->
                 <div class="chat-welcome-card">
                   <div class="welcome-header">
-                    <div class="welcome-badge">
-                      <span class="welcome-sparkle">✨</span>
-                      <span>AI Lecture Tutor Ready</span>
-                    </div>
                     <h3 class="welcome-title">Ask anything about this lecture</h3>
                     <p class="welcome-subtitle">
-                      I've indexed all timestamped transcript chunks with exact citations. Ask any question, or pick a study action below:
+                      Answers cite exact moments in the video. Choose a starter prompt or type your own question below.
                     </p>
                   </div>
 
                   <div class="welcome-cards-grid">
                     <div class="welcome-action-card" onclick="askQuickPrompt('Explain the core concept and main idea of this lecture in simple terms')">
                       <div class="action-card-header">
-                        <span class="action-card-icon">💡</span>
+                        <span class="action-card-icon">
+                          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"></circle><path d="M9.09 9a3 3 0 0 1 5.83 1c0 2-3 3-3 3"></path><line x1="12" y1="17" x2="12.01" y2="17"></line></svg>
+                        </span>
                         <span class="action-card-title">Core Concept Breakdown</span>
                       </div>
-                      <p class="action-card-desc">Get a clear, beginner-friendly explanation of what this lecture teaches.</p>
+                      <p class="action-card-desc">Plain-language overview of the lecture's central thesis.</p>
                     </div>
 
                     <div class="welcome-action-card" onclick="askQuickPrompt('Summarize all key formulas, terms, and definitions with timestamps')">
                       <div class="action-card-header">
-                        <span class="action-card-icon">📝</span>
-                        <span class="action-card-title">Key Definitions & Formulas</span>
+                        <span class="action-card-icon">
+                          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20"></path><path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2z"></path></svg>
+                        </span>
+                        <span class="action-card-title">Definitions &amp; Formulas</span>
                       </div>
-                      <p class="action-card-desc">Quick reference list of critical terminology and formulas.</p>
+                      <p class="action-card-desc">Extract key terminology, equations, and reference points.</p>
                     </div>
 
                     <div class="welcome-action-card" onclick="askQuickPrompt('What are the code examples or practical steps demonstrated in this video?')">
                       <div class="action-card-header">
-                        <span class="action-card-icon">💻</span>
-                        <span class="action-card-title">Code & Implementations</span>
+                        <span class="action-card-icon">
+                          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><polyline points="16 18 22 12 16 6"></polyline><polyline points="8 6 2 12 8 18"></polyline></svg>
+                        </span>
+                        <span class="action-card-title">Examples &amp; Walkthroughs</span>
                       </div>
-                      <p class="action-card-desc">Review step-by-step code snippets and practical demos.</p>
+                      <p class="action-card-desc">Step-by-step code snippets and worked demonstrations.</p>
                     </div>
 
                     <div class="welcome-action-card" onclick="askQuickPrompt('Give me 3 important interview and exam questions based on this video')">
                       <div class="action-card-header">
-                        <span class="action-card-icon">🎯</span>
-                        <span class="action-card-title">Exam & Interview Prep</span>
+                        <span class="action-card-icon">
+                          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M9 11l3 3L22 4"></path><path d="M21 12v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11"></path></svg>
+                        </span>
+                        <span class="action-card-title">Exam &amp; Interview Prep</span>
                       </div>
-                      <p class="action-card-desc">Test your understanding with targeted questions from the lecture.</p>
+                      <p class="action-card-desc">Check understanding with targeted review questions.</p>
                     </div>
                   </div>
                 </div>
@@ -500,36 +507,34 @@
                     id="chat-textarea"
                     class="chat-textarea"
                     rows="1"
-                    placeholder="Ask anything about this lecture... (Press Enter to send)"
+                    placeholder="Ask a question about this lecture..."
                     onkeydown="handleChatKeyDown(event)"
                   ></textarea>
-                  <button id="send-message-btn" class="btn btn-send-gradient" onclick="sendChatMessage()" title="Send Message">
-                    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5">
-                      <line x1="22" y1="2" x2="11" y2="13"></line>
-                      <polygon points="22 2 15 22 11 13 2 9 22 2"></polygon>
+                  <button id="send-message-btn" class="btn btn-send-gradient" onclick="sendChatMessage()" title="Send message">
+                    <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+                      <line x1="12" y1="19" x2="12" y2="5"></line>
+                      <polyline points="5 12 12 5 19 12"></polyline>
                     </svg>
                   </button>
                 </div>
                 <div class="input-bottom-hints">
-                  <span>💡 Click any timestamp citation (e.g. <b>▶ 04:12</b>) to jump the video directly to that moment.</span>
+                  <span>Click any timestamp citation to jump the video to that exact moment.</span>
                 </div>
               </div>
 
             </div>
 
-            <!-- ── SESSION 2: DEDICATED SMART NOTES STUDIO (ThetaWave AI Style) ── -->
+            <!-- ── SESSION 2: SMART NOTES STUDIO ── -->
             <div class="tab-content-panel" id="panel-notes">
 
-
-              <!-- Dedicated Notes Top Bar (ThetaWave Studio Header) -->
               <div class="dedicated-workspace-header thetawave-notes-header">
                 <div class="dedicated-header-left">
-                  <button class="btn btn-back-chat" onclick="switchMainTab('chat')" title="Back to Video & AI Chat">
-                    <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5">
+                  <button class="btn btn-back-chat" onclick="switchMainTab('chat')" title="Back to Video &amp; Chat">
+                    <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
                       <line x1="19" y1="12" x2="5" y2="12"></line>
                       <polyline points="12 19 5 12 12 5"></polyline>
                     </svg>
-                    <span>Video & Chat</span>
+                    <span>Video &amp; Chat</span>
                   </button>
                   <div class="dedicated-header-title-box">
                     <h2 class="dedicated-lecture-title" id="notes-lecture-title">Lecture Notes</h2>
@@ -539,71 +544,70 @@
                 <!-- Center: Mode Selector -->
                 <div class="dedicated-header-center">
                   <div class="mode-toggle-group" id="notes-mode-toggle">
-                    <button class="mode-pill active" data-mode="summary" onclick="setNotesMode('summary')">⚡ Quick Summary</button>
-                    <button class="mode-pill" data-mode="detailed" onclick="setNotesMode('detailed')">📚 Detailed Master Notes</button>
+                    <button class="mode-pill active" data-mode="summary" onclick="setNotesMode('summary')">Quick Summary</button>
+                    <button class="mode-pill" data-mode="detailed" onclick="setNotesMode('detailed')">Detailed Notes</button>
                   </div>
                 </div>
 
                 <!-- Right: Actions -->
                 <div class="dedicated-header-right">
-
-                  <!-- Copy Markdown Button -->
-                  <button class="btn btn-glass-sm" id="btn-copy-notes" onclick="copyFullNotes()" title="Copy Full Notes to Clipboard" style="display:none;">
-                    <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                  <button class="btn btn-glass-sm" id="btn-copy-notes" onclick="copyFullNotes()" title="Copy notes to clipboard" style="display:none;">
+                    <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8">
                       <rect x="9" y="9" width="13" height="13" rx="2" ry="2"></rect>
                       <path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"></path>
                     </svg>
-                    <span id="copy-notes-label">Copy Notes</span>
+                    <span id="copy-notes-label">Copy</span>
                   </button>
 
-                  <!-- Download dropdown -->
                   <div class="download-dropdown-wrap" id="download-notes-wrap" style="display:none; position:relative;">
-                    <button class="btn btn-glass-sm" id="download-notes-btn" onclick="toggleDownloadMenu()" title="Download Notes">
-                      <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path><polyline points="7 10 12 15 17 10"></polyline><line x1="12" y1="15" x2="12" y2="3"></line></svg>
+                    <button class="btn btn-glass-sm" id="download-notes-btn" onclick="toggleDownloadMenu()" title="Export notes">
+                      <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path><polyline points="7 10 12 15 17 10"></polyline><line x1="12" y1="15" x2="12" y2="3"></line></svg>
                       <span>Export</span>
-                      <svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><polyline points="6 9 12 15 18 9"></polyline></svg>
+                      <svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="6 9 12 15 18 9"></polyline></svg>
                     </button>
                     <div class="download-menu" id="download-menu" style="display:none;">
                       <button class="download-menu-item" onclick="downloadNotes('md')">
-                        <span class="dl-icon">📄</span> Markdown (.md)
+                        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"></path><polyline points="14 2 14 8 20 8"></polyline></svg>
+                        <span>Markdown (.md)</span>
                       </button>
                       <button class="download-menu-item" onclick="downloadNotes('pdf')">
-                        <span class="dl-icon">🔴</span> PDF (.pdf)
+                        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"></path><polyline points="14 2 14 8 20 8"></polyline><line x1="8" y1="13" x2="16" y2="13"></line><line x1="8" y1="17" x2="13" y2="17"></line></svg>
+                        <span>PDF Document (.pdf)</span>
                       </button>
                       <button class="download-menu-item" onclick="downloadNotes('docx')">
-                        <span class="dl-icon">🔵</span> Word (.docx)
+                        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"></path><polyline points="14 2 14 8 20 8"></polyline><line x1="16" y1="13" x2="8" y2="13"></line><line x1="16" y1="17" x2="8" y2="17"></line></svg>
+                        <span>Word Document (.docx)</span>
                       </button>
                     </div>
                   </div>
 
                   <button class="btn btn-gradient-primary btn-sm" id="generate-notes-btn" onclick="generateNotes()">
-                    <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2"></polygon></svg>
+                    <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"></path><polyline points="14 2 14 8 20 8"></polyline></svg>
                     <span id="generate-btn-text">Generate Notes</span>
                   </button>
                 </div>
               </div>
 
-              <!-- Dedicated Notes Studio Body (Sidebar Outline + Reading Canvas) -->
+              <!-- Notes Studio Body -->
               <div class="thetawave-studio-body">
 
-                <!-- Floating Outline Return Tab (Visible when Outline is Collapsed) -->
-                <button class="outline-expand-tab" id="outline-expand-tab" onclick="toggleNotesOutline()" title="Open Lecture Outline" style="display:none;">
-                  <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="8" y1="6" x2="21" y2="6"></line><line x1="8" y1="12" x2="21" y2="12"></line><line x1="8" y1="18" x2="21" y2="18"></line><line x1="3" y1="6" x2="3.01" y2="6"></line><line x1="3" y1="12" x2="3.01" y2="12"></line><line x1="3" y1="18" x2="3.01" y2="18"></line></svg>
+                <!-- Floating Outline Return Tab -->
+                <button class="outline-expand-tab" id="outline-expand-tab" onclick="toggleNotesOutline()" title="Open outline" style="display:none;">
+                  <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><line x1="8" y1="6" x2="21" y2="6"></line><line x1="8" y1="12" x2="21" y2="12"></line><line x1="8" y1="18" x2="21" y2="18"></line><line x1="3" y1="6" x2="3.01" y2="6"></line><line x1="3" y1="12" x2="3.01" y2="12"></line><line x1="3" y1="18" x2="3.01" y2="18"></line></svg>
                   <span>Outline</span>
                 </button>
 
-
-                <!-- Sticky Table of Contents Outline Bar (ThetaWave Sidebar) -->
+                <!-- Sticky Table of Contents Outline Bar -->
                 <aside class="thetawave-outline-sidebar" id="notes-outline-sidebar" style="display:none;">
                   <div class="outline-header">
                     <div class="outline-title-row">
-                      <span class="outline-icon">📑</span>
-                      <span class="outline-heading">Lecture Outline</span>
+                      <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><line x1="8" y1="6" x2="21" y2="6"></line><line x1="8" y1="12" x2="21" y2="12"></line><line x1="8" y1="18" x2="21" y2="18"></line><line x1="3" y1="6" x2="3.01" y2="6"></line><line x1="3" y1="12" x2="3.01" y2="12"></line><line x1="3" y1="18" x2="3.01" y2="18"></line></svg>
+                      <span class="outline-heading">Outline</span>
                     </div>
-                    <div style="display:flex;align-items:center;gap:6px;">
+                    <div class="outline-header-controls">
                       <span class="outline-count-badge" id="outline-count-badge">0 topics</span>
-                      <button class="outline-collapse-btn" onclick="toggleNotesOutline()" title="Collapse Outline Sidebar">
-                        <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><polyline points="15 18 9 12 15 6"></polyline></svg>
+                      <button class="outline-collapse-btn" onclick="toggleNotesOutline()" title="Collapse outline">
+                        <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="15 18 9 12 15 6"></polyline></svg>
                       </button>
                     </div>
                   </div>
@@ -614,68 +618,58 @@
                   <nav class="outline-nav-list" id="outline-nav-list"></nav>
                 </aside>
 
-
-                <!-- Dedicated Notes Canvas (Centered, Roomy ThetaWave Style) -->
+                <!-- Reading Canvas -->
                 <div class="dedicated-notes-canvas thetawave-reading-canvas">
-                  <!-- Notes Loading State -->
                   <div id="notes-loading" class="feature-loading-card hidden">
                     <div class="spinner-ring"></div>
-                    <div class="loading-text">ThetaWave AI is analyzing the lecture chunks, deriving mathematical formulations, and generating master study notes...</div>
+                    <div class="loading-text">Synthesizing structured study notes, equations, and timestamped references...</div>
                   </div>
 
-                  <!-- Notes Empty State -->
                   <div id="notes-empty" class="feature-empty-card">
-                    <div class="feature-empty-icon">✨</div>
-                    <div class="feature-empty-title">Ready to Generate ThetaWave Study Notes</div>
-                    <div class="feature-empty-sub">Choose a mode above (<strong>Quick Summary</strong> or <strong>Detailed Master Notes</strong>) and click <strong>Generate Notes</strong> to synthesize this lecture with LaTeX formulas, code, and timestamped citations.</div>
-                    <button class="btn btn-gradient-primary" style="margin-top: 1rem;" onclick="generateNotes()">
-                      ⚡ Generate Notes Now
+                    <div class="feature-empty-icon">
+                      <svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"></path><polyline points="14 2 14 8 20 8"></polyline><line x1="16" y1="13" x2="8" y2="13"></line><line x1="16" y1="17" x2="8" y2="17"></line></svg>
+                    </div>
+                    <div class="feature-empty-title">Generate lecture study notes</div>
+                    <div class="feature-empty-sub">Choose <strong>Quick Summary</strong> or <strong>Detailed Notes</strong> above to compile formulas, code examples, and timestamp citations.</div>
+                    <button class="btn btn-gradient-primary btn-empty-cta" onclick="generateNotes()">
+                      Generate Notes
                     </button>
                   </div>
 
-                  <!-- Notes Output — Unified ThetaWave Editorial Paper Sheet -->
+                  <!-- Editorial Paper Sheet -->
                   <div id="notes-output" class="notes-paper-sheet notes-output-card hidden">
-                    <!-- Integrated Document Meta Header -->
                     <div class="notes-paper-header">
                       <div class="meta-banner-left">
                         <span class="notes-mode-badge" id="notes-mode-badge">Detailed Notes</span>
                         <span class="notes-timestamp-label" id="notes-generated-at"></span>
                       </div>
                       <div class="meta-banner-right">
-                        <span class="meta-pill-tag">✨ Gemini 2.5 Flash</span>
-                        <span class="meta-pill-tag">📐 KaTeX LaTeX Math</span>
-                        <span class="meta-pill-tag">💻 Code Highlighted</span>
+                        <span class="meta-pill-tag">LaTeX Math</span>
+                        <span class="meta-pill-tag">Code Highlighted</span>
+                        <span class="meta-pill-tag">Timestamped</span>
                       </div>
                     </div>
 
-                    <!-- Main Markdown Body -->
                     <div class="notes-markdown-body thetawave-notes-content" id="notes-content-body"></div>
                   </div>
                 </div>
 
               </div>
-
-
             </div>
 
-            <!-- ── SESSION 3: DEDICATED PRACTICE QUIZ ARENA (Full Width) ── -->
+            <!-- ── SESSION 3: PRACTICE QUIZ ── -->
             <div class="tab-content-panel" id="panel-quiz">
 
-              <!-- Dedicated Quiz Top Bar -->
               <div class="dedicated-workspace-header">
                 <div class="dedicated-header-left">
-                  <button class="btn btn-back-chat" onclick="switchMainTab('chat')" title="Back to Video & AI Chat">
-                    <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5">
+                  <button class="btn btn-back-chat" onclick="switchMainTab('chat')" title="Back to Video &amp; Chat">
+                    <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
                       <line x1="19" y1="12" x2="5" y2="12"></line>
                       <polyline points="12 19 5 12 12 5"></polyline>
                     </svg>
-                    <span>Video & Chat</span>
+                    <span>Video &amp; Chat</span>
                   </button>
                   <div class="dedicated-header-title-box">
-                    <div class="dedicated-badge-row">
-                      <span class="badge-quiz-arena">🎯 PRACTICE ARENA</span>
-                      <span class="notes-meta-pill">Interactive MCQ</span>
-                    </div>
                     <h2 class="dedicated-lecture-title" id="quiz-lecture-title">Practice Quiz</h2>
                   </div>
                 </div>
@@ -683,43 +677,41 @@
                 <!-- Center: Number of Questions Selector -->
                 <div class="dedicated-header-center">
                   <div class="mode-toggle-group" id="quiz-num-toggle">
-                    <button class="mode-pill" data-num="3" onclick="setQuizNum(3)">3 Q's</button>
-                    <button class="mode-pill active" data-num="5" onclick="setQuizNum(5)">5 Q's</button>
-                    <button class="mode-pill" data-num="10" onclick="setQuizNum(10)">10 Q's</button>
+                    <button class="mode-pill" data-num="3" onclick="setQuizNum(3)">3 Questions</button>
+                    <button class="mode-pill active" data-num="5" onclick="setQuizNum(5)">5 Questions</button>
+                    <button class="mode-pill" data-num="10" onclick="setQuizNum(10)">10 Questions</button>
                   </div>
                 </div>
 
                 <!-- Right: Actions -->
                 <div class="dedicated-header-right">
-                  <!-- Shortcut to Notes -->
-                  <button class="btn btn-glass-sm" onclick="switchMainTab('notes')" title="Open Smart Notes Studio">
-                    <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"></path><polyline points="14 2 14 8 20 8"></polyline></svg>
+                  <button class="btn btn-glass-sm" onclick="switchMainTab('notes')" title="Open Smart Notes">
+                    <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"></path><polyline points="14 2 14 8 20 8"></polyline></svg>
                     <span>Smart Notes</span>
                   </button>
 
                   <button class="btn btn-gradient-primary btn-sm" id="generate-quiz-btn" onclick="generateQuiz()">
-                    <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2"></polygon></svg>
+                    <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M9 11l3 3L22 4"></path><path d="M21 12v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11"></path></svg>
                     <span>Generate Quiz</span>
                   </button>
                 </div>
               </div>
 
-
-              <!-- Dedicated Quiz Canvas -->
+              <!-- Quiz Canvas -->
               <div class="dedicated-quiz-canvas">
-                <!-- Quiz Loading State -->
                 <div id="quiz-loading" class="feature-loading-card hidden">
                   <div class="spinner-ring"></div>
-                  <div class="loading-text">Gemini is crafting challenging MCQ questions from this lecture...</div>
+                  <div class="loading-text">Building multiple-choice questions from the lecture transcript...</div>
                 </div>
 
-                <!-- Quiz Empty State -->
                 <div id="quiz-empty" class="feature-empty-card">
-                  <div class="feature-empty-icon">🎯</div>
-                  <div class="feature-empty-title">No quiz generated yet</div>
-                  <div class="feature-empty-sub">Select number of questions above and click <strong>Generate Quiz</strong> to test your retention.</div>
-                  <button class="btn btn-gradient-primary" style="margin-top: 1rem;" onclick="generateQuiz()">
-                    ⚡ Generate Quiz Now
+                  <div class="feature-empty-icon">
+                    <svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M9 11l3 3L22 4"></path><path d="M21 12v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11"></path></svg>
+                  </div>
+                  <div class="feature-empty-title">Test your understanding</div>
+                  <div class="feature-empty-sub">Select a question count above and generate a graded quiz tied to lecture timestamps.</div>
+                  <button class="btn btn-gradient-primary btn-empty-cta" onclick="generateQuiz()">
+                    Generate Quiz
                   </button>
                 </div>
 
@@ -727,10 +719,9 @@
                 <div id="quiz-questions-area" class="quiz-questions-area hidden">
                   <div id="quiz-questions-list"></div>
 
-                  <!-- Submit Button -->
                   <div class="quiz-submit-row">
                     <button class="btn btn-gradient-primary" id="quiz-submit-btn" onclick="submitQuiz()">
-                      <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><polyline points="20 6 9 17 4 12"></polyline></svg>
+                      <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><polyline points="20 6 9 17 4 12"></polyline></svg>
                       <span>Submit Answers</span>
                     </button>
                     <span class="quiz-answered-count" id="quiz-answered-count">0 / 0 answered</span>
@@ -739,7 +730,6 @@
 
                 <!-- Quiz Results Area -->
                 <div id="quiz-results-area" class="quiz-results-area hidden">
-                  <!-- Score Header Card -->
                   <div class="score-header-card">
                     <div class="score-ring-wrapper">
                       <svg class="score-ring-svg" viewBox="0 0 120 120">
@@ -757,22 +747,21 @@
                       <div class="score-stat"><span class="stat-val" id="score-total">0</span><span class="stat-lbl">Total</span></div>
                     </div>
                     <button class="btn btn-glass-sm" onclick="retakeQuiz()">
-                      <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M1 4v6h6"></path><path d="M3.51 15a9 9 0 1 0 2.13-9.36L1 10"></path></svg>
+                      <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M1 4v6h6"></path><path d="M3.51 15a9 9 0 1 0 2.13-9.36L1 10"></path></svg>
                       <span>New Quiz</span>
                     </button>
                   </div>
 
-                  <!-- Per-Question Results -->
                   <div id="quiz-results-list" class="quiz-results-list"></div>
                 </div>
               </div>
 
             </div>
 
-            <!-- ── SESSION 4: RAW FULL TRANSCRIPT ── -->
+            <!-- ── SESSION 4: FULL TRANSCRIPT ── -->
             <div class="tab-content-panel" id="panel-transcript">
               <div class="raw-transcript-view" id="raw-transcript-text-container">
-                <div class="transcript-loading-state">Load a video to view full transcript text.</div>
+                <div class="transcript-loading-state">Load a video to view the full transcript.</div>
               </div>
             </div>
 
@@ -782,20 +771,20 @@
 
       </main>
 
-
     </div>
 
   </div>
 
   <!-- ════════════════════ MODAL FOR NEW LECTURE ════════════════════ -->
   <div id="new-video-modal" class="modal-overlay hidden">
+    <div class="modal-backdrop" onclick="closeNewVideoModal()"></div>
     <div class="modal-card">
       <div class="modal-header">
-        <h3>Load YouTube Lecture</h3>
-        <button class="modal-close-btn" onclick="closeNewVideoModal()">&times;</button>
+        <h3>Add YouTube Lecture</h3>
+        <button class="modal-close-btn" onclick="closeNewVideoModal()" aria-label="Close">&times;</button>
       </div>
       <div class="modal-body">
-        <p class="modal-subtitle">Paste a new YouTube lecture URL to ingest, chunk, and embed its transcript.</p>
+        <p class="modal-subtitle">Paste a YouTube lecture URL to extract its transcript and index it for Q&amp;A, notes, and quizzes.</p>
         <div class="modal-input-group">
           <input
             type="text"
@@ -816,48 +805,44 @@
     </div>
   </div>
 
-  <!-- ════════════════ AUTH MODAL (ThetaWave Style) ════════════════ -->
+  <!-- ════════════════ AUTH MODAL ════════════════ -->
   <div id="auth-modal" class="modal-overlay hidden">
     <div class="modal-backdrop" onclick="closeAuthModal()"></div>
     <div class="auth-modal-card">
-      <button class="modal-close-btn" onclick="closeAuthModal()" title="Close">&times;</button>
+      <button class="modal-close-btn modal-close-abs" onclick="closeAuthModal()" title="Close" aria-label="Close">&times;</button>
 
-      <!-- Brand Header -->
       <div class="auth-header">
         <div class="auth-brand-icon">
-          <svg width="24" height="24" viewBox="0 0 24 24" fill="none">
-            <path d="M12 2L2 7L12 12L22 7L12 2Z" stroke="#6366F1" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
-            <path d="M2 17L12 22L22 17" stroke="#6366F1" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
-            <path d="M2 12L12 17L22 12" stroke="#6366F1" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M12 2L2 7L12 12L22 7L12 2Z"/>
+            <path d="M2 17L12 22L22 17"/>
+            <path d="M2 12L12 17L22 12"/>
           </svg>
         </div>
-        <h2 class="auth-title" id="auth-modal-title">Sign In to LectureMind</h2>
-        <p class="auth-subtitle" id="auth-modal-subtitle">Save your study history, personalized notes, and interactive timestamped Q&A.</p>
+        <h2 class="auth-title" id="auth-modal-title">Sign in to LectureMind</h2>
+        <p class="auth-subtitle" id="auth-modal-subtitle">Save your lecture library, notes, and timestamped conversations across sessions.</p>
       </div>
 
-      <!-- Auth Tabs -->
       <div class="auth-tabs">
         <button type="button" class="auth-tab active" id="auth-tab-login" onclick="switchAuthTab('login')">Sign In</button>
         <button type="button" class="auth-tab" id="auth-tab-signup" onclick="switchAuthTab('signup')">Create Account</button>
       </div>
 
-      <!-- Auth Error Banner -->
       <div id="auth-error-banner" class="error-banner hidden"></div>
 
-      <!-- Auth Form -->
       <form id="auth-form" onsubmit="handleAuthSubmit(event)">
         <div class="auth-field" id="auth-name-field" style="display: none;">
-          <label class="auth-label">Full Name</label>
+          <label class="auth-label" for="auth-name-input">Full Name</label>
           <input type="text" id="auth-name-input" class="auth-input" placeholder="e.g. Aditya Mali" autocomplete="name" />
         </div>
 
         <div class="auth-field">
-          <label class="auth-label">Email Address</label>
+          <label class="auth-label" for="auth-email-input">Email Address</label>
           <input type="email" id="auth-email-input" class="auth-input" placeholder="you@example.com" required autocomplete="email" />
         </div>
 
         <div class="auth-field">
-          <label class="auth-label">Password</label>
+          <label class="auth-label" for="auth-password-input">Password</label>
           <input type="password" id="auth-password-input" class="auth-input" placeholder="••••••••" required autocomplete="current-password" />
         </div>
 
@@ -868,10 +853,9 @@
 
       <div class="auth-divider"><span>OR</span></div>
 
-      <!-- 1-Click Demo Guest Button -->
       <button type="button" class="btn btn-guest-demo w-full" onclick="handleGuestLogin()">
-        <span class="guest-sparkle">✨</span>
-        <span>Continue as Demo Student (1-Click)</span>
+        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"></path><circle cx="12" cy="7" r="4"></circle></svg>
+        <span>Continue as Demo Student</span>
       </button>
     </div>
   </div>
@@ -879,32 +863,32 @@
   <!-- ════════════════ DELETE VIDEO CONFIRMATION MODAL ════════════════ -->
   <div id="delete-video-modal" class="modal-overlay hidden">
     <div class="modal-backdrop" onclick="closeDeleteVideoModal()"></div>
-    <div class="modal-card" style="max-width: 420px;">
+    <div class="modal-card modal-card-sm">
       <div class="modal-header">
-        <div style="display: flex; align-items: center; gap: 8px;">
-          <div style="width: 32px; height: 32px; border-radius: 8px; background: rgba(239, 68, 68, 0.15); display: flex; align-items: center; justify-content: center; color: #ef4444;">
-            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+        <div class="delete-modal-title-wrap">
+          <div class="delete-modal-icon">
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8">
               <polyline points="3 6 5 6 21 6"></polyline>
               <path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"></path>
             </svg>
           </div>
-          <h3 style="margin: 0; font-size: 1.05rem;">Delete Lecture</h3>
+          <h3>Delete Lecture</h3>
         </div>
-        <button class="modal-close-btn" onclick="closeDeleteVideoModal()">&times;</button>
+        <button class="modal-close-btn" onclick="closeDeleteVideoModal()" aria-label="Close">&times;</button>
       </div>
       <div class="modal-body">
-        <p class="modal-subtitle" style="margin-bottom: 10px;">Are you sure you want to delete this lecture from your database?</p>
-        <div id="delete-video-title-preview" style="font-weight: 600; color: var(--text-primary); font-size: 0.85rem; padding: 10px 12px; background: var(--bg-surface-2); border: 1px solid var(--border-subtle); border-radius: 8px; margin-bottom: 12px; word-break: break-word; line-height: 1.4;">
+        <p class="modal-subtitle">Are you sure you want to delete this lecture from your library?</p>
+        <div id="delete-video-title-preview" class="delete-preview-box">
           Lecture Title
         </div>
-        <p style="font-size: 0.78rem; color: var(--text-muted); margin: 0; line-height: 1.4;">
-          ⚠️ This will permanently remove its transcript embeddings, smart notes, quiz attempts, and chat history.
+        <p class="delete-warning-note">
+          This permanently removes its indexed transcript, notes, quiz attempts, and chat history.
         </p>
       </div>
-      <div class="modal-footer" style="display: flex; justify-content: flex-end; gap: 8px;">
+      <div class="modal-footer">
         <button class="btn btn-glass-sm" onclick="closeDeleteVideoModal()">Cancel</button>
         <button id="btn-confirm-delete-video" class="btn btn-danger-sm" onclick="confirmDeleteVideo()">
-          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8">
             <polyline points="3 6 5 6 21 6"></polyline>
             <path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"></path>
           </svg>
@@ -917,22 +901,6 @@
   <!-- Toast Notifications -->
   <div id="toast-notification" class="toast-card hidden"></div>
 
-  <script src="/static/js/app.js?v=20260825_delete_video_support"></script>
+  <script src="/static/js/app.js?v=20261214_pro_ui"></script>
 </body>
 </html>
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
