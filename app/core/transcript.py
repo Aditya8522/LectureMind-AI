@@ -52,16 +52,52 @@ def _load_netscape_cookies(filepath: str, session: Session) -> int:
         raise RuntimeError(f"Failed to load cookies.txt: {e}")
 
 
+def _load_cookies_from_env(session: Session) -> int:
+    """
+    Load Netscape-format cookies from YOUTUBE_COOKIES or YOUTUBE_COOKIES_B64 env vars.
+    Allows passing YouTube cookies cleanly on cloud hosts (e.g. HF Spaces Secrets)
+    without committing cookies.txt to git.
+    """
+    import base64
+    import tempfile
+
+    raw_cookies = os.environ.get("YOUTUBE_COOKIES", "").strip()
+    b64_cookies = os.environ.get("YOUTUBE_COOKIES_B64", "").strip()
+
+    if not raw_cookies and b64_cookies:
+        raw_cookies = base64.b64decode(b64_cookies).decode("utf-8")
+
+    if raw_cookies and "\\n" in raw_cookies and "\n" not in raw_cookies:
+        raw_cookies = raw_cookies.replace("\\n", "\n")
+
+    if not raw_cookies:
+        return 0
+
+    tmp_path = None
+    try:
+        with tempfile.NamedTemporaryFile("w", encoding="utf-8", suffix=".txt", delete=False) as tf:
+            tf.write(raw_cookies)
+            tmp_path = tf.name
+        return _load_netscape_cookies(tmp_path, session)
+    finally:
+        if tmp_path and os.path.exists(tmp_path):
+            try:
+                os.remove(tmp_path)
+            except OSError:
+                pass
+
+
 def _build_youtube_session() -> Session:
     """
     Build a requests.Session that bypasses YouTube IP blocks.
 
     Priority order:
       1. cookies.txt file in the project root (most reliable — Netscape format)
-      2. Edge browser cookies (Windows-native, most likely to work without admin)
-      3. Chrome browser cookies (may need Chrome to be closed)
-      4. Firefox browser cookies
-      5. Plain session with browser-like User-Agent (last resort)
+      2. YOUTUBE_COOKIES / YOUTUBE_COOKIES_B64 environment variable (cloud secrets)
+      3. Edge browser cookies (Windows-native, local desktop)
+      4. Chrome browser cookies
+      5. Firefox browser cookies
+      6. Plain session with browser-like User-Agent (last resort)
     """
     session = Session()
     session.headers.update({
@@ -73,6 +109,11 @@ def _build_youtube_session() -> Session:
         ),
     })
 
+    proxy_url = os.environ.get("YOUTUBE_PROXY_URL", "").strip()
+    if proxy_url:
+        session.proxies.update({"http": proxy_url, "https": proxy_url})
+        print("[transcript] [OK] Configured YOUTUBE_PROXY_URL for requests session.")
+
     # ── Strategy 1: cookies.txt file ──────────────────────────────────────────
     if os.path.exists(COOKIES_FILE):
         try:
@@ -80,7 +121,16 @@ def _build_youtube_session() -> Session:
             print(f"[transcript] [OK] Loaded {count} cookies from cookies.txt.")
             return session
         except Exception as e:
-            print(f"[transcript] cookies.txt load failed: {e}. Trying browser...")
+            print(f"[transcript] cookies.txt load failed: {e}. Trying env / browser...")
+
+    # ── Strategy 2: Environment variable cookies (cloud deployments) ──────────
+    try:
+        count = _load_cookies_from_env(session)
+        if count > 0:
+            print(f"[transcript] [OK] Loaded {count} cookies from environment.")
+            return session
+    except Exception as e:
+        print(f"[transcript] Env cookies load failed: {e}. Trying browser...")
 
     # ── Strategy 2–4: Auto-extract from browser ───────────────────────────────
     try:

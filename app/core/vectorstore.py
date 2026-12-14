@@ -1,45 +1,45 @@
 """
 app/core/vectorstore.py
 ────────────────────────
-ChromaDB wrapper for storing and retrieving transcript chunks.
+Vector store wrapper for storing and retrieving transcript chunks.
+
+Modes:
+  - Local mode (default): Persistent ChromaDB client in chroma_db/ (or CHROMA_DIR).
+  - Cloud PostgreSQL mode (when DATABASE_URL is PostgreSQL): Persistent pgvector
+    storage in the vector_chunks table so vectors survive ephemeral container resets.
 
 Design decisions:
-  - One ChromaDB collection per video, named after the YouTube video ID.
-    This keeps videos completely isolated — no cross-contamination.
-  - We use a persistent ChromaDB client so data survives app restarts.
-    The database files live in chroma_db/ at the project root.
+  - Logical per-video isolation (one ChromaDB collection per video locally, or
+    filtered by youtube_video_id in pgvector) — no cross-contamination.
   - Embeddings are computed externally (in embeddings.py) and passed in.
-    This lets us swap the embedding model later without touching this file.
   - Metadata stored per chunk: video_id, start_time, end_time, chunk_index.
-    This is what enables timestamp citations in answers.
 """
 
 import os
 from typing import List, Optional
-import chromadb
-from chromadb.config import Settings
 
 from app.core.chunking import ChunkData
+from app.models.db import IS_POSTGRES, SessionLocal, VectorChunk
 
 
-# ── ChromaDB Client Setup ──────────────────────────────────────────────────────
-# On Render (or any cloud with a persistent disk), set CHROMA_DIR env var to
-# the mounted path (e.g. /data/chroma_db). Locally falls back to chroma_db/.
+# ── ChromaDB Client Setup (Local Mode) ─────────────────────────────────────────
 BASE_DIR = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 CHROMA_DB_PATH = os.environ.get("CHROMA_DIR", os.path.join(BASE_DIR, "chroma_db"))
 
-# We keep a single client instance (module-level) to avoid re-initializing
-# ChromaDB on every request. This is safe in a single-process FastAPI app.
-_chroma_client: Optional[chromadb.PersistentClient] = None
+# Single client instance (module-level) to avoid re-initializing ChromaDB per request.
+_chroma_client = None
 
 
-def get_chroma_client() -> chromadb.PersistentClient:
+def get_chroma_client():
     """
     Return the global ChromaDB persistent client, creating it if needed.
     The client writes to chroma_db/ directory — all data survives restarts.
     """
     global _chroma_client
     if _chroma_client is None:
+        import chromadb
+        from chromadb.config import Settings
+
         os.makedirs(CHROMA_DB_PATH, exist_ok=True)
         _chroma_client = chromadb.PersistentClient(
             path=CHROMA_DB_PATH,
@@ -68,52 +68,71 @@ def store_chunks(
     embeddings: List[List[float]],
 ) -> List[str]:
     """
-    Store transcript chunks and their embeddings in ChromaDB.
+    Store transcript chunks and their embeddings in the active vector store.
 
     Args:
-      video_id   : YouTube video ID (used as collection name)
+      video_id   : YouTube video ID
       chunks     : list of ChunkData objects (text + timestamp metadata)
       embeddings : list of embedding vectors (one per chunk, same order)
 
     Returns:
-      list of ChromaDB document IDs (one per chunk)
-
-    Raises:
-      ValueError : if chunks and embeddings have different lengths
+      list of document IDs (one per chunk)
     """
     if len(chunks) != len(embeddings):
         raise ValueError(
             f"Mismatch: {len(chunks)} chunks but {len(embeddings)} embeddings."
         )
 
+    doc_ids = [f"{video_id}_chunk_{chunk.chunk_index}" for chunk in chunks]
+
+    if IS_POSTGRES:
+        db = SessionLocal()
+        try:
+            db.query(VectorChunk).filter(
+                VectorChunk.youtube_video_id == video_id
+            ).delete(synchronize_session=False)
+
+            rows = [
+                VectorChunk(
+                    doc_id=doc_id,
+                    youtube_video_id=video_id,
+                    text=chunk.text,
+                    start_time=float(chunk.start_time),
+                    end_time=float(chunk.end_time),
+                    chunk_index=int(chunk.chunk_index),
+                    embedding=[float(x) for x in emb],
+                )
+                for doc_id, chunk, emb in zip(doc_ids, chunks, embeddings)
+            ]
+            db.add_all(rows)
+            db.commit()
+            print(f"[vectorstore] Stored {len(chunks)} chunks in pgvector for '{video_id}'.")
+            return doc_ids
+        except Exception:
+            db.rollback()
+            raise
+        finally:
+            db.close()
+
     client = get_chroma_client()
     collection_name = get_collection_name(video_id)
 
-    # Create or get the collection for this video
-    # get_or_create_collection is idempotent — safe to call multiple times
     collection = client.get_or_create_collection(
         name=collection_name,
         metadata={"hnsw:space": "cosine"},  # cosine similarity for semantic search
     )
 
-    # Build IDs, documents, metadatas for ChromaDB
-    doc_ids = []
-    documents = []
-    metadatas = []
-
-    for chunk in chunks:
-        # Unique ID: video_id + chunk_index ensures no collisions
-        doc_id = f"{video_id}_chunk_{chunk.chunk_index}"
-        doc_ids.append(doc_id)
-        documents.append(chunk.text)
-        metadatas.append({
+    documents = [chunk.text for chunk in chunks]
+    metadatas = [
+        {
             "video_id": video_id,
             "start_time": chunk.start_time,
             "end_time": chunk.end_time,
             "chunk_index": chunk.chunk_index,
-        })
+        }
+        for chunk in chunks
+    ]
 
-    # Store everything in one batch call
     collection.add(
         ids=doc_ids,
         documents=documents,
@@ -135,28 +154,46 @@ def query_collection(
     """
     Retrieve the top-k most similar chunks for a given query embedding.
 
-    Args:
-      video_id        : YouTube video ID (identifies which collection to search)
-      query_embedding : embedding vector of the user's question
-      top_k           : number of chunks to retrieve (default: 5)
-
     Returns:
-      list of result dicts, each containing:
-        {
-          "text"        : str,    # chunk text
-          "start_time"  : float,  # seconds into video
-          "end_time"    : float,  # seconds into video
-          "chunk_index" : int,    # position in video
-          "distance"    : float,  # cosine distance (lower = more similar)
-        }
-
-    Raises:
-      ValueError: if the collection for this video doesn't exist
+      list of result dicts with keys: text, start_time, end_time, chunk_index, distance
     """
+    if IS_POSTGRES:
+        from sqlalchemy import select
+
+        query_vec = [float(x) for x in query_embedding]
+        distance_expr = VectorChunk.embedding.cosine_distance(query_vec).label("distance")
+        stmt = (
+            select(VectorChunk, distance_expr)
+            .where(VectorChunk.youtube_video_id == video_id)
+            .order_by(distance_expr)
+            .limit(top_k)
+        )
+        db = SessionLocal()
+        try:
+            rows = db.execute(stmt).all()
+        finally:
+            db.close()
+
+        if not rows:
+            raise ValueError(
+                f"No vector store data found for video '{video_id}'. "
+                "Make sure the video has been processed first."
+            )
+
+        return [
+            {
+                "text": row.text,
+                "start_time": row.start_time,
+                "end_time": row.end_time,
+                "chunk_index": row.chunk_index,
+                "distance": float(dist),
+            }
+            for row, dist in rows
+        ]
+
     client = get_chroma_client()
     collection_name = get_collection_name(video_id)
 
-    # Check collection exists
     try:
         collection = client.get_collection(name=collection_name)
     except Exception:
@@ -165,15 +202,12 @@ def query_collection(
             "Make sure the video has been processed first."
         )
 
-    # Run similarity search
     results = collection.query(
         query_embeddings=[query_embedding],
-        n_results=min(top_k, collection.count()),  # can't request more than exists
+        n_results=min(top_k, collection.count()),
         include=["documents", "metadatas", "distances"],
     )
 
-    # Unpack ChromaDB's nested list format
-    # results["documents"][0] is the list of texts for our single query
     retrieved = []
     for doc, meta, dist in zip(
         results["documents"][0],
@@ -195,9 +229,12 @@ def query_collection(
 
 def collection_exists(video_id: str) -> bool:
     """
-    Check whether a ChromaDB collection exists for the given video ID.
+    Check whether vector data exists for the given video ID.
     Used to skip re-processing videos that have already been embedded.
     """
+    if IS_POSTGRES:
+        return get_collection_chunk_count(video_id) > 0
+
     client = get_chroma_client()
     collection_name = get_collection_name(video_id)
     existing_collections = [col.name for col in client.list_collections()]
@@ -206,10 +243,20 @@ def collection_exists(video_id: str) -> bool:
 
 def get_collection_chunk_count(video_id: str) -> int:
     """
-    Return the number of chunks stored in ChromaDB for this video.
-    Returns 0 if the collection does not exist.
+    Return the number of chunks stored for this video (0 if missing).
     Used during ingestion to detect when embeddings can be reused.
     """
+    if IS_POSTGRES:
+        db = SessionLocal()
+        try:
+            return db.query(VectorChunk).filter(
+                VectorChunk.youtube_video_id == video_id
+            ).count()
+        except Exception:
+            return 0
+        finally:
+            db.close()
+
     client = get_chroma_client()
     collection_name = get_collection_name(video_id)
     try:
@@ -221,10 +268,25 @@ def get_collection_chunk_count(video_id: str) -> int:
 
 def delete_collection(video_id: str) -> bool:
     """
-    Delete the ChromaDB collection for a video.
+    Delete stored vectors for a video.
     Returns True if deleted, False if it didn't exist.
-    Useful for re-processing a video from scratch.
     """
+    if IS_POSTGRES:
+        db = SessionLocal()
+        try:
+            deleted = db.query(VectorChunk).filter(
+                VectorChunk.youtube_video_id == video_id
+            ).delete(synchronize_session=False)
+            db.commit()
+            if deleted:
+                print(f"[vectorstore] Deleted {deleted} pgvector chunks for '{video_id}'.")
+            return deleted > 0
+        except Exception:
+            db.rollback()
+            return False
+        finally:
+            db.close()
+
     client = get_chroma_client()
     collection_name = get_collection_name(video_id)
     try:
@@ -237,11 +299,39 @@ def delete_collection(video_id: str) -> bool:
 
 def get_all_chunks(video_id: str) -> List[dict]:
     """
-    Retrieve ALL chunks for a video (used for notes & quiz generation
-    where we want the full transcript context, not just top-k).
-
-    Returns list of chunk dicts with text, start_time, end_time, chunk_index.
+    Retrieve ALL chunks for a video ordered by timestamp (used for notes, quiz,
+    and hybrid retrieval).
     """
+    if IS_POSTGRES:
+        db = SessionLocal()
+        try:
+            rows = (
+                db.query(VectorChunk)
+                .filter(VectorChunk.youtube_video_id == video_id)
+                .order_by(VectorChunk.start_time.asc())
+                .all()
+            )
+        finally:
+            db.close()
+
+        if not rows:
+            raise ValueError(
+                f"No vector store data found for video '{video_id}'. "
+                "Make sure the video has been processed first."
+            )
+
+        chunks = [
+            {
+                "text": row.text,
+                "start_time": row.start_time,
+                "end_time": row.end_time,
+                "chunk_index": row.chunk_index,
+            }
+            for row in rows
+        ]
+        print(f"[vectorstore] Retrieved all {len(chunks)} pgvector chunks for '{video_id}'.")
+        return chunks
+
     client = get_chroma_client()
     collection_name = get_collection_name(video_id)
 

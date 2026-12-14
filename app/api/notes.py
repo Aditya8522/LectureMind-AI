@@ -368,29 +368,35 @@ def _build_pdf(content: str, title: str) -> bytes:
 
     safe_hdr_title = _clean_for_pdf(title)[:75]
 
-    # ── Locate a Unicode TrueType font (DejaVuSans from matplotlib bundled fonts) ──
+    # ── Locate Unicode TrueType fonts (matplotlib bundled or Linux system DejaVu) ──
     FONT_REGULAR = None
     FONT_BOLD    = None
     FONT_ITALIC  = None
     FONT_BOLDITALIC = None
     FONT_MONO    = None
 
+    font_dirs = []
     try:
         import matplotlib
-        mpl_fonts = os.path.join(matplotlib.get_data_path(), "fonts", "ttf")
-        def _font(name):
-            p = os.path.join(mpl_fonts, name)
-            return p if os.path.exists(p) else None
-
-        FONT_REGULAR    = _font("DejaVuSans.ttf")
-        FONT_BOLD       = _font("DejaVuSans-Bold.ttf")
-        FONT_ITALIC     = _font("DejaVuSans-Oblique.ttf")
-        FONT_BOLDITALIC = _font("DejaVuSans-BoldOblique.ttf")
-        FONT_MONO       = _font("DejaVuSansMono.ttf")
+        font_dirs.append(os.path.join(matplotlib.get_data_path(), "fonts", "ttf"))
     except Exception:
         pass
+    font_dirs.append("/usr/share/fonts/truetype/dejavu")
 
-    USE_UNICODE = FONT_REGULAR is not None
+    for font_dir in font_dirs:
+        if not os.path.isdir(font_dir):
+            continue
+        def _font(name, base=font_dir):
+            p = os.path.join(base, name)
+            return p if os.path.exists(p) else None
+
+        FONT_REGULAR    = FONT_REGULAR or _font("DejaVuSans.ttf")
+        FONT_BOLD       = FONT_BOLD or _font("DejaVuSans-Bold.ttf")
+        FONT_ITALIC     = FONT_ITALIC or _font("DejaVuSans-Oblique.ttf")
+        FONT_BOLDITALIC = FONT_BOLDITALIC or _font("DejaVuSans-BoldOblique.ttf")
+        FONT_MONO       = FONT_MONO or _font("DejaVuSansMono.ttf")
+
+    USE_UNICODE = all([FONT_REGULAR, FONT_BOLD, FONT_ITALIC, FONT_BOLDITALIC])
 
     class NotePDF(FPDF):
         def header(self):

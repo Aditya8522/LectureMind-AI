@@ -1,23 +1,26 @@
 """
 app/models/db.py
 ─────────────────
-Database layer: SQLite via SQLAlchemy.
+Database layer: SQLite (local default) or PostgreSQL + pgvector (cloud via DATABASE_URL).
 
 Tables:
-  - videos       : one row per processed YouTube video
-  - chunks       : one row per text chunk (with timestamp metadata)
-  - chat_history : one row per Q&A exchange
+  - videos        : one row per processed YouTube video
+  - chunks        : one row per text chunk (with timestamp metadata)
+  - chat_history  : one row per Q&A exchange
+  - vector_chunks : pgvector embeddings (used only when DATABASE_URL is PostgreSQL)
 
 We use SQLAlchemy's declarative ORM so the schema is defined in Python
 classes — easy to read, easy to extend.
 
-The database file lives at data/youtube_rag.db (created automatically).
+When DATABASE_URL is unset, the SQLite database lives at data/youtube_rag.db.
 """
 
 import os
 from datetime import datetime
+from dotenv import load_dotenv
 from sqlalchemy import (
     create_engine,
+    event,
     Column,
     Integer,
     String,
@@ -26,25 +29,58 @@ from sqlalchemy import (
     DateTime,
     ForeignKey,
     JSON,
+    text,
 )
 from sqlalchemy.orm import declarative_base, sessionmaker, relationship
 
-# ── Path setup ─────────────────────────────────────────────────────────────────
-# On Render (or any cloud with a persistent disk), set DATA_DIR env var to the
-# mounted path (e.g. /data/db). Locally falls back to data/ at project root.
+# ── Path & Connection Setup ────────────────────────────────────────────────────
+# Cloud mode (e.g. Hugging Face Spaces + Neon/Supabase): set DATABASE_URL to
+# a PostgreSQL connection string. Local mode falls back to SQLite in data/.
+load_dotenv()
 BASE_DIR = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 _data_dir = os.environ.get("DATA_DIR", os.path.join(BASE_DIR, "data"))
 DB_PATH = os.path.join(_data_dir, "youtube_rag.db")
-DATABASE_URL = f"sqlite:///{DB_PATH}"
+
+_raw_db_url = os.environ.get("DATABASE_URL", "").strip()
+if _raw_db_url.startswith("postgres://"):
+    _raw_db_url = "postgresql+psycopg2://" + _raw_db_url[len("postgres://"):]
+elif _raw_db_url.startswith("postgresql://"):
+    _raw_db_url = "postgresql+psycopg2://" + _raw_db_url[len("postgresql://"):]
+
+IS_POSTGRES = _raw_db_url.startswith("postgresql://") or _raw_db_url.startswith("postgresql+")
+DATABASE_URL = _raw_db_url if _raw_db_url else f"sqlite:///{DB_PATH}"
 
 # ── Engine & Session ───────────────────────────────────────────────────────────
-# check_same_thread=False is required for FastAPI because it serves requests
-# on multiple threads while SQLite defaults to single-thread mode.
-engine = create_engine(
-    DATABASE_URL,
-    connect_args={"check_same_thread": False},
-    echo=False,  # Set to True during development to see SQL queries in console
-)
+if IS_POSTGRES:
+    from pgvector.sqlalchemy import Vector
+    from pgvector.psycopg2 import register_vector
+
+    engine = create_engine(
+        DATABASE_URL,
+        pool_pre_ping=True,   # recover cleanly from serverless DB idle disconnects
+        pool_recycle=300,
+        echo=False,
+    )
+
+    @event.listens_for(engine, "connect")
+    def _register_pgvector(dbapi_connection, connection_record):
+        """Ensure the pgvector extension exists and register adapter on each connection."""
+        try:
+            register_vector(dbapi_connection)
+        except Exception:
+            cursor = dbapi_connection.cursor()
+            cursor.execute("CREATE EXTENSION IF NOT EXISTS vector")
+            dbapi_connection.commit()
+            cursor.close()
+            register_vector(dbapi_connection)
+else:
+    # check_same_thread=False is required for FastAPI because it serves requests
+    # on multiple threads while SQLite defaults to single-thread mode.
+    engine = create_engine(
+        DATABASE_URL,
+        connect_args={"check_same_thread": False},
+        echo=False,  # Set to True during development to see SQL queries in console
+    )
 
 SessionLocal = sessionmaker(autocommit=False, autoflush=False, bind=engine)
 
@@ -199,6 +235,26 @@ class QuizAttempt(Base):
     video = relationship("Video", back_populates="quiz_attempts")
 
 
+if IS_POSTGRES:
+    class VectorChunk(Base):
+        """
+        Persistent pgvector storage for transcript chunk embeddings when using PostgreSQL.
+        Mirrors the per-video ChromaDB collections used in local SQLite mode.
+        """
+        __tablename__ = "vector_chunks"
+
+        id = Column(Integer, primary_key=True, index=True)
+        doc_id = Column(String, unique=True, index=True, nullable=False)
+        youtube_video_id = Column(String, index=True, nullable=False)
+        text = Column(Text, nullable=False)
+        start_time = Column(Float, nullable=False)
+        end_time = Column(Float, nullable=False)
+        chunk_index = Column(Integer, nullable=False)
+        embedding = Column(Vector(), nullable=False)
+else:
+    VectorChunk = None
+
+
 # ── Helpers ────────────────────────────────────────────────────────────────────
 
 def init_db():
@@ -206,7 +262,11 @@ def init_db():
     Create all tables if they do not exist yet.
     Called once at application startup from main.py.
     """
-    os.makedirs(os.path.dirname(DB_PATH), exist_ok=True)
+    if IS_POSTGRES:
+        with engine.begin() as conn:
+            conn.execute(text("CREATE EXTENSION IF NOT EXISTS vector"))
+    else:
+        os.makedirs(os.path.dirname(DB_PATH), exist_ok=True)
     Base.metadata.create_all(bind=engine)
 
 

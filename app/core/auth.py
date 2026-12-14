@@ -23,7 +23,7 @@ from sqlalchemy.orm import Session
 from app.models.db import get_db, User
 
 # Secret key for HMAC token signing
-AUTH_SECRET_KEY = os.getenv("AUTH_SECRET_KEY", "lecturemind_super_secret_jwt_hmac_key_2026_thetawave")
+AUTH_SECRET_KEY = os.getenv("AUTH_SECRET_KEY") or "lecturemind_super_secret_jwt_hmac_key_2026_thetawave"
 TOKEN_EXPIRY_SECONDS = 30 * 24 * 60 * 60  # 30 days
 
 

@@ -7,20 +7,19 @@ jinja2==3.1.4
 # ── Environment & Config ───────────────────────────────────────────────────────
 python-dotenv==1.0.1
 
-# ── Database ───────────────────────────────────────────────────────────────────
+# ── Database (SQLite local + PostgreSQL/pgvector cloud) ────────────────────────
 sqlalchemy==2.0.35
+psycopg2-binary>=2.9.10
+pgvector>=0.3.6
 
 # ── YouTube Transcript ─────────────────────────────────────────────────────────
-youtube-transcript-api==0.6.2
+youtube-transcript-api>=1.2.0
+requests>=2.31.0
 
-# ── LangChain (core + text splitting only) ─────────────────────────────────────
-langchain>=0.3.1
-langchain-community>=0.3.1
+# ── Text Splitting ─────────────────────────────────────────────────────────────
+langchain-text-splitters>=0.3.0
 
-# ── Google Gemini (LLM + Embeddings) ──────────────────────────────────────────
-google-generativeai>=0.8.2
-
-# ── Vector Store ───────────────────────────────────────────────────────────────
+# ── Vector Store (Local fallback when DATABASE_URL is unset) ───────────────────
 chromadb>=0.5.11
 
 # ── Token counting (for smart chunk sizing) ────────────────────────────────────
@@ -32,19 +31,15 @@ httpx>=0.27.0
 # ── Phase 2: Hybrid Search ─────────────────────────────────────────────────────
 rank-bm25>=0.2.2
 
-# ── Google Gemini (new SDK) ────────────────────────────────────────────────────
+# ── Google Gemini (LLM + Embeddings) ──────────────────────────────────────────
 google-genai>=1.0.0
 
 # ── Multi-Language Translation ────────────────────────────────────────────────
 deep-translator>=1.11.4
 
 # ── Document Export (PDF & Word DOCX) ──────────────────────────────────────────
-reportlab>=4.2.2
+fpdf2>=2.7.9
 python-docx>=1.1.2
 
 # ── LaTeX Math → Unicode for PDF/DOCX export ──────────────────────────────────
 pylatexenc>=2.10
-
-
-
-
