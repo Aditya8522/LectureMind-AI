@@ -93,14 +93,14 @@ def startup():
 
 
 # ── Frontend Routes ────────────────────────────────────────────────────────────
-@app.get("/", response_class=HTMLResponse)
+@app.api_route("/", methods=["GET", "HEAD"], response_class=HTMLResponse)
 def index(request: Request):
     """Serve the main single-page application."""
     return templates.TemplateResponse(request, "index.html")
 
 
 # ── Health Check ───────────────────────────────────────────────────────────────
-@app.get("/health")
+@app.api_route("/health", methods=["GET", "HEAD"])
 def health():
     """Simple health check endpoint for Render and monitoring."""
     return {"status": "ok", "service": "youtube-rag-chatbot"}
