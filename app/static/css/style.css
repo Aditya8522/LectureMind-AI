@@ -759,7 +759,16 @@ html, body {
   display: flex;
   align-items: center;
   gap: 0.65rem;
+  flex: 1;
   min-width: 0;
+  margin-right: 0.5rem;
+}
+
+.topbar-right {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  flex-shrink: 0;
 }
 
 .mobile-menu-btn {
@@ -769,6 +778,7 @@ html, body {
   color: var(--text-secondary);
   width: 32px;
   height: 32px;
+  flex-shrink: 0;
   border-radius: var(--radius-xs);
   align-items: center;
   justify-content: center;
@@ -780,18 +790,25 @@ html, body {
   align-items: center;
   gap: 0.45rem;
   font-size: 0.84rem;
+  flex: 1;
   min-width: 0;
 }
 .breadcrumb-root {
   color: var(--text-muted);
   font-weight: 500;
+  flex-shrink: 0;
+  white-space: nowrap;
   cursor: pointer;
 }
 .breadcrumb-root:hover { color: var(--text-primary); }
-.breadcrumb-sep { color: var(--text-dim); }
+.breadcrumb-sep {
+  color: var(--text-dim);
+  flex-shrink: 0;
+}
 .breadcrumb-title {
   color: var(--text-primary);
   font-weight: 600;
+  min-width: 0;
   max-width: 460px;
   white-space: nowrap;
   overflow: hidden;
@@ -810,6 +827,8 @@ html, body {
   font-size: 0.78rem;
   font-weight: 500;
   font-family: var(--font-main);
+  white-space: nowrap;
+  flex-shrink: 0;
   cursor: pointer;
   transition: all var(--transition-fast);
 }
@@ -1042,7 +1061,7 @@ html, body {
   width: 100%;
   height: 100%;
   display: grid;
-  grid-template-columns: 1.08fr 1fr;
+  grid-template-columns: minmax(0, 1.08fr) minmax(0, 1fr);
   gap: 0.85rem;
   padding: 0.85rem 1rem;
   overflow: hidden;
@@ -1050,7 +1069,7 @@ html, body {
 
 .study-workspace.mode-chat {
   display: grid;
-  grid-template-columns: 1.08fr 1fr;
+  grid-template-columns: minmax(0, 1.08fr) minmax(0, 1fr);
   gap: 0.85rem;
   padding: 0.85rem 1rem;
 }
@@ -1084,6 +1103,8 @@ html, body {
   flex-direction: column;
   gap: 0.85rem;
   height: 100%;
+  min-width: 0;
+  max-width: 100%;
   overflow: hidden;
 }
 
@@ -1093,6 +1114,8 @@ html, body {
   border: 1px solid var(--border-subtle);
   border-radius: var(--radius-md);
   box-shadow: var(--shadow-sm);
+  min-width: 0;
+  max-width: 100%;
   overflow: hidden;
   display: flex;
   flex-direction: column;
@@ -1156,12 +1179,23 @@ html, body {
 }
 
 .video-frame-container {
+  position: relative;
+  z-index: 1;
   width: 100%;
+  max-width: 100%;
   aspect-ratio: 16/9;
+  flex-shrink: 0;
   background: #000;
   overflow: hidden;
 }
-#youtube-player { width: 100%; height: 100%; }
+#youtube-player,
+.video-frame-container iframe {
+  width: 100% !important;
+  height: 100% !important;
+  max-width: 100%;
+  display: block;
+  border: 0;
+}
 
 .video-details-row {
   padding: 0.7rem 0.9rem;
@@ -1208,7 +1242,8 @@ html, body {
 /* Transcript Drawer */
 .transcript-drawer-card {
   flex: 1;
-  min-height: 150px;
+  min-height: 0;
+  overflow: hidden;
 }
 
 .drawer-header {
@@ -1585,8 +1620,14 @@ html, body {
   display: flex;
   gap: 0.4rem;
   overflow-x: auto;
+  scrollbar-width: none;
+  -ms-overflow-style: none;
 }
-.suggestions-slider::-webkit-scrollbar { height: 0; }
+.suggestions-slider::-webkit-scrollbar {
+  display: none;
+  width: 0;
+  height: 0;
+}
 
 .suggestion-pill {
   padding: 0.3rem 0.72rem;
@@ -2818,29 +2859,49 @@ html, body {
 /* ══════════════════════════ RESPONSIVE ══════════════════════════ */
 @media (max-width: 1024px) {
   .study-workspace.mode-chat {
-    grid-template-columns: 1fr;
+    grid-template-columns: minmax(0, 1fr);
     overflow-y: auto;
+    overflow-x: hidden;
   }
   .study-workspace.mode-chat .stage-pane {
     height: auto;
+    min-width: 0;
+    max-width: 100%;
     overflow: visible;
   }
-  .transcript-drawer-card { height: 240px; }
-  .study-hub-pane { min-height: 540px; }
+  .transcript-drawer-card {
+    flex: none;
+    height: 240px;
+    min-height: 240px;
+    max-height: 240px;
+    overflow: hidden;
+  }
+  .study-hub-pane {
+    min-width: 0;
+    max-width: 100%;
+    min-height: 520px;
+    height: 600px;
+  }
 }
 
 @media (max-width: 900px) {
+  .topbar { padding: 0 0.85rem; }
+  .breadcrumb-title { max-width: 100%; }
   .mobile-menu-btn { display: inline-flex; }
   .app-sidebar {
     position: fixed;
     left: 0;
     top: 0;
     bottom: 0;
+    z-index: 200;
     transform: translateX(-100%);
   }
   .app-sidebar.mobile-open {
     transform: translateX(0);
     box-shadow: var(--shadow-lg);
+  }
+  .mobile-sidebar-backdrop {
+    z-index: 190;
   }
   .thetawave-outline-sidebar { display: none !important; }
   .notes-paper-sheet { padding: 1.5rem 1.25rem 2.5rem; }
