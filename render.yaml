@@ -1,34 +1,24 @@
 services:
   - type: web
     name: lecturemind-ai
-    runtime: python
-    region: oregon          # region
-    plan: starter           # persistent disk requires Starter plan or higher (or remove disk & set DATABASE_URL for free)
+    runtime: docker
+    region: ohio             # matches Neon us-east-2 for lowest latency
+    plan: free
+    dockerfilePath: ./Dockerfile
+    dockerContext: .
 
-    buildCommand: pip install -r requirements.txt
-
-    startCommand: uvicorn app.main:app --host 0.0.0.0 --port $PORT
-
-    # Health check — Render will restart the service if this returns non-200
+    # Health check — Render verifies startup & UptimeRobot pings this endpoint
     healthCheckPath: /health
 
-    # Environment variables — set secret values in Render's dashboard
+    # Environment variables — set secret values during Blueprint / Dashboard setup
     envVars:
-      - key: PYTHON_VERSION
-        value: "3.11.9"
+      - key: DATABASE_URL
+        sync: false          # Neon PostgreSQL connection string
       - key: GEMINI_API_KEY
-        sync: false          # set manually in Render dashboard
+        sync: false          # Primary Gemini API key
       - key: GEMINI_API_KEY_2
-        sync: false          # optional, set in Render dashboard
+        sync: false          # Optional secondary Gemini API key
       - key: AUTH_SECRET_KEY
-        sync: false          # set manually in Render dashboard
-      - key: DATA_DIR
-        value: /data/db
-      - key: CHROMA_DIR
-        value: /data/chroma_db
-
-    # Persistent disk — keeps SQLite + ChromaDB data across redeploys
-    disk:
-      name: lecturemind-data
-      mountPath: /data
-      sizeGB: 1             # free tier allows 1 GB
+        generateValue: true  # Render auto-generates a secure random secret
+      - key: YOUTUBE_COOKIES
+        sync: false          # Optional Netscape cookies.txt text for YouTube IP bypass
