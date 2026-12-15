@@ -186,7 +186,7 @@ def query_collection(
                 "start_time": row.start_time,
                 "end_time": row.end_time,
                 "chunk_index": row.chunk_index,
-                "distance": float(dist),
+                "distance": float(dist if dist is not None else 0.0),
             }
             for row, dist in rows
         ]

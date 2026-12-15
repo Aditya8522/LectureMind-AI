@@ -101,6 +101,17 @@ def signup(request: SignUpRequest, db: Session = Depends(get_db)):
     email_clean = request.email.strip().lower()
     name_clean = request.name.strip()
 
+    if not EMAIL_REGEX.match(email_clean):
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="Please enter a valid email address.",
+        )
+    if len(name_clean) < 2:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="Name must be at least 2 characters.",
+        )
+
     existing = db.query(User).filter(User.email == email_clean).first()
     if existing:
         raise HTTPException(

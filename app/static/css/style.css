@@ -1721,7 +1721,13 @@ html, body {
   display: flex;
   align-items: center;
   gap: 0.85rem;
+  flex: 1;
   min-width: 0;
+}
+
+.dedicated-header-title-box {
+  min-width: 0;
+  overflow: hidden;
 }
 
 .btn-back-chat {
@@ -1756,7 +1762,7 @@ html, body {
 }
 
 .dedicated-header-center { display: flex; align-items: center; }
-.dedicated-header-right { display: flex; align-items: center; gap: 0.45rem; }
+.dedicated-header-right { display: flex; align-items: center; gap: 0.45rem; flex-wrap: wrap; }
 
 .mode-toggle-group {
   display: inline-flex;
@@ -2587,6 +2593,7 @@ html, body {
   border-radius: var(--radius-sm);
   box-shadow: var(--shadow-lg);
   min-width: 185px;
+  max-width: calc(100vw - 1.5rem);
   padding: 4px;
 }
 .download-menu-item {

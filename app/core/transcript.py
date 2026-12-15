@@ -252,14 +252,14 @@ def _fetch_transcript_via_supadata(video_id: str):
 
     print(f"[transcript] Falling back to Supadata API for '{video_id}'...")
     resp = _call("en")
-    data = resp.json() if resp.headers.get("content-type", "").startswith("application/json") else {}
+    data = resp.json() if "application/json" in resp.headers.get("content-type", "").lower() else {}
 
     # If English isn't directly available, retry with the first available language
     if (resp.status_code == 206 or not data.get("content")) and data.get("availableLangs"):
         alt_lang = data["availableLangs"][0]
         print(f"[transcript] Supadata retrying with available language '{alt_lang}'...")
         resp = _call(alt_lang)
-        data = resp.json() if resp.headers.get("content-type", "").startswith("application/json") else {}
+        data = resp.json() if "application/json" in resp.headers.get("content-type", "").lower() else {}
 
     if resp.status_code >= 400:
         err_msg = data.get("message") or data.get("error") or resp.text[:200]
@@ -438,8 +438,8 @@ def fetch_transcript(youtube_url: str) -> dict:
     cleaned_segments = []
     for seg in raw_segments:
         text = seg.text if hasattr(seg, "text") else seg.get("text", "")
-        start = float(seg.start if hasattr(seg, "start") else seg.get("start", 0))
-        duration = float(seg.duration if hasattr(seg, "duration") else seg.get("duration", 0))
+        start = float((seg.start if hasattr(seg, "start") else seg.get("start")) or 0)
+        duration = float((seg.duration if hasattr(seg, "duration") else seg.get("duration")) or 0)
         clean_text = _clean_segment_text(text)
         if clean_text:
             cleaned_segments.append({
@@ -469,56 +469,6 @@ def fetch_transcript(youtube_url: str) -> dict:
         "was_translated": was_translated,
     }
 
-
-# ── Multi-Language Translation Engine ──────────────────────────────────────────
-
-def _group_segments_for_translation(
-    raw_segments: list,
-    target_duration: float = 25.0,
-    max_words: int = 60,
-) -> list:
-    """
-    Group micro-segments (1-3s fragments) into natural speech blocks (~25s / ~60 words).
-    This dramatically improves translation fluency (sentence context) and
-    speeds up translation by 80-90%.
-    """
-    blocks = []
-    curr_texts = []
-    curr_start = None
-    curr_end = None
-
-    for seg in raw_segments:
-        text = seg.text if hasattr(seg, "text") else seg.get("text", "")
-        text = _clean_segment_text(text)
-        if not text:
-            continue
-
-        start = float(seg.start if hasattr(seg, "start") else seg.get("start", 0))
-        duration = float(seg.duration if hasattr(seg, "duration") else seg.get("duration", 0))
-        end = start + duration
-
-        if curr_start is None:
-            curr_start = start
-        curr_texts.append(text)
-        curr_end = end
-
-        combined = " ".join(curr_texts)
-        if (curr_end - curr_start >= target_duration) or len(combined.split()) >= max_words:
-            blocks.append({
-                "text": combined,
-                "start": round(curr_start, 2),
-                "duration": round(curr_end - curr_start, 2),
-            })
-            curr_texts = []
-            curr_start = None
-            curr_end = None
-
-    if curr_texts:
-        blocks.append({
-            "text": " ".join(curr_texts),
-            "start": round(curr_start, 2),
-            "duration": round(curr_end - curr_start, 2),
-        })
 
 # ── Helpers & Sanitization ───────────────────────────────────────────────────
 
@@ -743,8 +693,8 @@ def _group_segments_for_translation(
         if not text or _is_error_response(text):
             continue
 
-        start = float(seg.start if hasattr(seg, "start") else seg.get("start", 0))
-        duration = float(seg.duration if hasattr(seg, "duration") else seg.get("duration", 0))
+        start = float((seg.start if hasattr(seg, "start") else seg.get("start")) or 0)
+        duration = float((seg.duration if hasattr(seg, "duration") else seg.get("duration")) or 0)
         end = start + duration
 
         if curr_start is None:

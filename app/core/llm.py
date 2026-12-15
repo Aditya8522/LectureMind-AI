@@ -141,11 +141,14 @@ def _extract_response_text(response) -> str:
     separate thought and text parts. This function handles both cases.
     """
     # Try .text first (works for non-thinking models)
-    if response.text:
-        return response.text
+    try:
+        if response.text:
+            return response.text
+    except Exception:
+        pass
 
     # For thinking models: iterate parts, collect only text parts (skip thought parts)
-    if response.candidates:
+    if getattr(response, "candidates", None):
         for candidate in response.candidates:
             if candidate.content and candidate.content.parts:
                 text_parts = []
@@ -189,6 +192,8 @@ def _call_gemini_with_fallback(
                 # response.text is read-only — wrap in SimpleNamespace so all callers
                 # can uniformly use result.text regardless of model type.
                 text = _extract_response_text(response)
+                if not text or not text.strip():
+                    raise ValueError(f"Model '{model_name}' returned an empty text response.")
                 return SimpleNamespace(text=text)
             except Exception as e:
                 err_str = str(e)
@@ -921,6 +926,26 @@ TRANSCRIPT CONTEXT:
 OUTPUT ONLY THE JSON ARRAY:"""
 
 
+def _coerce_timestamp(value) -> float:
+    """Safely convert numeric or 'MM:SS' timestamp values to float seconds."""
+    if value is None:
+        return 0.0
+    if isinstance(value, (int, float)):
+        return max(0.0, float(value))
+    if isinstance(value, str):
+        s = value.strip().rstrip("s")
+        try:
+            return max(0.0, float(s))
+        except ValueError:
+            parts = s.split(":")
+            if len(parts) in (2, 3) and all(p.strip().isdigit() for p in parts):
+                nums = [int(p.strip()) for p in parts]
+                if len(nums) == 2:
+                    return float(nums[0] * 60 + nums[1])
+                return float(nums[0] * 3600 + nums[1] * 60 + nums[2])
+    return 0.0
+
+
 def generate_quiz(chunks: List[dict], video_title: str, num_questions: int = 5) -> List[dict]:
     """
     Generate multiple-choice quiz questions from transcript chunks.
@@ -958,26 +983,39 @@ def generate_quiz(chunks: List[dict], video_title: str, num_questions: int = 5) 
         )
         raw = response.text.strip()
 
+        # Extract JSON array cleanly even if wrapped in code fences or prose
+        try:
+            questions = json.loads(raw)
+        except json.JSONDecodeError:
+            import re
+            arr_match = re.search(r"\[[\s\S]*\]", raw)
+            if not arr_match:
+                raise
+            questions = json.loads(arr_match.group(0))
 
-
-
-        # Strip accidental markdown fences
-        if raw.startswith("```"):
-            raw = raw.split("```")[1]
-            if raw.startswith("json"):
-                raw = raw[4:]
-        raw = raw.strip().rstrip("```").strip()
-
-        questions = json.loads(raw)
-
-        # Validate structure
+        # Validate & normalize structure
         validated = []
-        for i, q in enumerate(questions):
-            if all(k in q for k in ("question", "options", "correct_index")):
-                q["id"] = i + 1
-                q.setdefault("explanation", "See the video for details.")
-                q.setdefault("timestamp", 0.0)
-                validated.append(q)
+        for q in questions:
+            if not isinstance(q, dict):
+                continue
+            opts = q.get("options")
+            if not (q.get("question") and isinstance(opts, list) and len(opts) >= 2 and "correct_index" in q):
+                continue
+            try:
+                corr_idx = int(q["correct_index"])
+            except (TypeError, ValueError):
+                continue
+            if not (0 <= corr_idx < len(opts)):
+                corr_idx = 0
+
+            validated.append({
+                "id": len(validated) + 1,
+                "question": str(q["question"]).strip(),
+                "options": [str(o) for o in opts],
+                "correct_index": corr_idx,
+                "explanation": str(q.get("explanation") or "See the video for details."),
+                "timestamp": _coerce_timestamp(q.get("timestamp")),
+            })
 
         return validated
 
@@ -1007,8 +1045,13 @@ def grade_quiz(questions: List[dict], user_answers: dict) -> dict:
 
     for q in questions:
         qid = str(q["id"])
-        selected = user_answers.get(qid)
-        is_correct = selected is not None and int(selected) == int(q["correct_index"])
+        selected_raw = user_answers.get(qid)
+        try:
+            selected = int(selected_raw) if selected_raw is not None else None
+        except (TypeError, ValueError):
+            selected = None
+        corr_idx = int(q["correct_index"])
+        is_correct = selected is not None and selected == corr_idx
         if is_correct:
             correct_count += 1
 
@@ -1016,10 +1059,10 @@ def grade_quiz(questions: List[dict], user_answers: dict) -> dict:
             "id": q["id"],
             "question": q["question"],
             "selected_index": selected,
-            "correct_index": q["correct_index"],
+            "correct_index": corr_idx,
             "is_correct": is_correct,
             "explanation": q.get("explanation", ""),
-            "timestamp": q.get("timestamp", 0.0),
+            "timestamp": _coerce_timestamp(q.get("timestamp")),
             "options": q["options"],
         })
 

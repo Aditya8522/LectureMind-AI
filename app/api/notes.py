@@ -15,6 +15,7 @@ from pydantic import BaseModel
 from typing import Optional
 from sqlalchemy.orm import Session
 import io
+import os
 import re
 
 from app.models.db import get_db, Video, Note
@@ -23,6 +24,25 @@ from app.core.retrieval import retrieve_all_chunks_for_video
 from app.core.llm import generate_notes
 
 router = APIRouter(prefix="/api/notes", tags=["notes"])
+_BASE_DIR = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+_BUNDLED_FONT_DIR = os.path.join(_BASE_DIR, "app", "static", "fonts")
+_FONT_CMAP_CACHE = {}
+
+
+def _get_font_cmap(font_path: Optional[str]):
+    """Load and cache Unicode codepoint coverage for a TTF font file."""
+    if not font_path:
+        return None
+    if font_path in _FONT_CMAP_CACHE:
+        return _FONT_CMAP_CACHE[font_path]
+    try:
+        from fontTools.ttLib import TTFont
+        cmap = set(TTFont(font_path).getBestCmap().keys())
+        _FONT_CMAP_CACHE[font_path] = cmap
+        return cmap
+    except Exception:
+        _FONT_CMAP_CACHE[font_path] = None
+        return None
 
 
 # ── LaTeX → Unicode Math Converter ────────────────────────────────────────────
@@ -48,20 +68,32 @@ def _preprocess_math(md: str) -> str:
     """
     Replace all $$...$$ (display) and $...$ (inline) LaTeX blocks in markdown
     with their Unicode equivalents before feeding into the PDF/DOCX renderer.
-    Process display math first (longer delimiter takes priority).
+    Fenced code blocks are protected so shell/code `$variables` are not altered.
     """
+    code_stash = []
+
+    def _stash_code(m):
+        idx = len(code_stash)
+        code_stash.append(m.group(0))
+        return f"\x00CODEBLOCK_{idx}\x00"
+
+    md = re.sub(r"```[\s\S]*?```", _stash_code, md)
+
     # Display math: $$...$$
     md = re.sub(
-        r'\$\$([\s\S]+?)\$\$',
+        r"\$\$([\s\S]+?)\$\$",
         lambda m: _latex_to_unicode(m.group(1).strip(), display=True),
-        md
+        md,
     )
     # Inline math: $...$
     md = re.sub(
-        r'\$([^\n$]+?)\$',
+        r"\$([^\n$]+?)\$",
         lambda m: _latex_to_unicode(m.group(1).strip(), display=False),
-        md
+        md,
     )
+
+    for idx, block in enumerate(code_stash):
+        md = md.replace(f"\x00CODEBLOCK_{idx}\x00", block)
     return md
 
 
@@ -101,6 +133,7 @@ def _parse_md_lines(md: str) -> list:
       - ('text', str)
       - ('blank', '')
     """
+    md = (md or "").replace("\r\n", "\n").replace("\r", "\n")
     lines = md.split("\n")
     result = []
     in_code = False
@@ -122,7 +155,7 @@ def _parse_md_lines(md: str) -> list:
             table_buf.clear()
 
     for line in lines:
-        if line.startswith("```"):
+        if line.lstrip().startswith("```"):
             flush_table()
             if in_code:
                 result.append(("code", "\n".join(code_buf)))
@@ -154,54 +187,90 @@ def _parse_md_lines(md: str) -> list:
             result.append(("h1", stripped[2:]))
         elif stripped.startswith("> "):
             result.append(("blockquote", stripped[2:]))
-        elif re.match(r"^\d+\.\s+", stripped):
-            result.append(("numbered", re.sub(r"^\d+\.\s+", "", stripped)))
-        elif stripped.startswith("- ") or stripped.startswith("* "):
-            result.append(("bullet", stripped[2:]))
-        elif stripped.startswith("---"):
+        elif re.match(r"^\s*\d+\.\s+", stripped):
+            result.append(("numbered", re.sub(r"^\s*\d+\.\s+", "", stripped)))
+        elif re.match(r"^\s*[-*•]\s+", stripped):
+            result.append(("bullet", re.sub(r"^\s*[-*•]\s+", "", stripped)))
+        elif re.match(r"^\s*(?:-{3,}|_{3,}|\*{3,})\s*$", stripped):
             result.append(("hr", ""))
-        elif stripped == "":
+        elif stripped.strip() == "":
             result.append(("blank", ""))
         else:
             result.append(("text", stripped))
 
+    if in_code and code_buf:
+        result.append(("code", "\n".join(code_buf)))
     flush_table()
     return result
 
 
 def _strip_md(text: str) -> str:
     """Strip basic markdown formatting for plain text."""
+    text = re.sub(r"\[([^\]]+)\]\((https?://[^)]+)\)", r"\1 (\2)", text)
+    text = re.sub(r"\*\*\*(.+?)\*\*\*", r"\1", text)
     text = re.sub(r"\*\*(.+?)\*\*", r"\1", text)
+    text = re.sub(r"__(.+?)__", r"\1", text)
     text = re.sub(r"\*(.+?)\*", r"\1", text)
     text = re.sub(r"`(.+?)`", r"\1", text)
     text = re.sub(r"\[(\d+:\d+(?::\d+)?)\]", r"[\1]", text)
     return text
 
 
-def _clean_for_pdf(text: str) -> str:
+def _sanitize_xml_text(text: str) -> str:
+    """Strip control characters rejected by XML/DOCX serializers."""
+    return re.sub(r"[\x00-\x08\x0b\x0c\x0e-\x1f]", "", text or "")
+
+
+def _clean_for_pdf(
+    text: str,
+    allowed_cmap: Optional[set] = None,
+    latin1_only: bool = False,
+) -> str:
     """
-    Strip emojis and normalize special Unicode quotes/dashes.
-    Preserves BMP Unicode math symbols (∑, ∂, x̄, ŷ, etc.) produced by pylatexenc.
-    Uses UTF-8 safe encoding — FPDF2 supports UTF-8 with built-in fonts.
+    Normalize Markdown, emojis, tabs, and special Unicode symbols for PDF output.
+    Filters glyphs against the active TTF cmap (or Latin-1 fallback) so FPDF2
+    never raises encoding exceptions on emojis or unsupported symbols.
     """
-    text = _strip_md(text)
-    # Remove 4-byte UTF-8 emojis (Supplementary Multilingual Plane)
-    emoji_pattern = re.compile(r"[\U00010000-\U0010ffff]", flags=re.UNICODE)
-    text = emoji_pattern.sub("", text)
-    # Common Unicode substitutions for cleaner document rendering
-    text = (
-        text.replace("\u2014", " -- ")
-        .replace("\u2013", "-")
-        .replace("\u2022", "*")
-        .replace("\u2019", "'")
-        .replace("\u2018", "'")
-        .replace("\u201c", '"')
-        .replace("\u201d", '"')
-        .replace("\u2192", "->")
-        .replace("\u2190", "<-")
-        .replace("\u2026", "...")
-    )
-    # Return as-is (UTF-8) — do NOT encode to latin-1 (would destroy math symbols)
+    text = _strip_md(text or "").replace("\t", "    ")
+    text = _sanitize_xml_text(text)
+
+    # Remove SMP emojis (U+10000..U+10FFFF) and invisible selectors/joiners
+    text = re.sub(r"[\U00010000-\U0010ffff\ufe0e\ufe0f\u200d\u200b]", "", text)
+
+    # Normalize common BMP emojis and typography to clean PDF-safe glyphs
+    replacements = {
+        "\u2014": " -- ",
+        "\u2013": "-",
+        "\u2022": "*",
+        "\u2019": "'",
+        "\u2018": "'",
+        "\u201c": '"',
+        "\u201d": '"',
+        "\u2192": "->",
+        "\u2190": "<-",
+        "\u2026": "...",
+        "\u23f1": "",
+        "\u23f2": "",
+        "\u23f0": "",
+        "\u231b": "",
+        "\u2705": "[+]",
+        "\u2714": "[+]",
+        "\u274c": "[x]",
+        "\u2716": "[x]",
+        "\u2b50": "*",
+        "\u26a0": "[!]",
+    }
+    for src, dst in replacements.items():
+        text = text.replace(src, dst)
+
+    if latin1_only:
+        text = text.encode("latin-1", errors="ignore").decode("latin-1")
+    elif allowed_cmap is not None:
+        text = "".join(
+            ch for ch in text
+            if ch in ("\n", "\r", " ") or ord(ch) in allowed_cmap
+        )
+
     return text.strip()
 
 
@@ -215,7 +284,7 @@ def _build_docx(content: str, title: str) -> bytes:
     from docx.oxml import OxmlElement
 
     # Convert all LaTeX math to Unicode before rendering (∑, ∂, x̄, etc.)
-    content = _preprocess_math(content)
+    content = _sanitize_xml_text(_preprocess_math(content or ""))
 
 
     doc = Document()
@@ -237,8 +306,11 @@ def _build_docx(content: str, title: str) -> bytes:
 
     def add_inline_formatted(para, text):
         """Add text with **bold** and `code` inline formatting."""
+        text = _sanitize_xml_text(text)
         parts = re.split(r"(\*\*[^*]+\*\*|`[^`]+`)", text)
         for part in parts:
+            if not part:
+                continue
             if part.startswith("**") and part.endswith("**"):
                 run = para.add_run(part[2:-2])
                 run.bold = True
@@ -359,23 +431,31 @@ def _build_docx(content: str, title: str) -> bytes:
 
 # ── PDF Generator ─────────────────────────────────────────────────────────────
 
+def _safe_multi_cell(pdf, w, h, text: str, fill: bool = False):
+    """Render multi_cell text safely even for long unbroken tokens or URLs."""
+    if not text:
+        return
+    wrapped = re.sub(r"(\S{55})(?=\S)", r"\1 ", text)
+    try:
+        pdf.multi_cell(w, h, wrapped, fill=fill, new_x="LMARGIN", new_y="NEXT")
+    except Exception:
+        pdf.multi_cell(w, h, wrapped, fill=fill, wrapmode="CHAR", new_x="LMARGIN", new_y="NEXT")
+
+
 def _build_pdf(content: str, title: str) -> bytes:
     from fpdf import FPDF
-    import os
 
     # Convert all LaTeX math blocks to Unicode before rendering
-    content = _preprocess_math(content)
+    content = _preprocess_math(content or "")
 
-    safe_hdr_title = _clean_for_pdf(title)[:75]
-
-    # ── Locate Unicode TrueType fonts (matplotlib bundled or Linux system DejaVu) ──
+    # ── Locate Unicode TrueType fonts (bundled first, then matplotlib / Linux system) ──
     FONT_REGULAR = None
-    FONT_BOLD    = None
-    FONT_ITALIC  = None
+    FONT_BOLD = None
+    FONT_ITALIC = None
     FONT_BOLDITALIC = None
-    FONT_MONO    = None
+    FONT_MONO = None
 
-    font_dirs = []
+    font_dirs = [_BUNDLED_FONT_DIR]
     try:
         import matplotlib
         font_dirs.append(os.path.join(matplotlib.get_data_path(), "fonts", "ttf"))
@@ -396,25 +476,31 @@ def _build_pdf(content: str, title: str) -> bytes:
         FONT_BOLDITALIC = FONT_BOLDITALIC or _font("DejaVuSans-BoldOblique.ttf")
         FONT_MONO       = FONT_MONO or _font("DejaVuSansMono.ttf")
 
-    USE_UNICODE = all([FONT_REGULAR, FONT_BOLD, FONT_ITALIC, FONT_BOLDITALIC])
+    USE_UNICODE = bool(FONT_REGULAR)
+    body_cmap = _get_font_cmap(FONT_REGULAR) if USE_UNICODE else None
+    mono_cmap = _get_font_cmap(FONT_MONO) if (USE_UNICODE and FONT_MONO) else body_cmap
+    latin1_only = not USE_UNICODE
+
+    safe_hdr_title = _clean_for_pdf(title, allowed_cmap=body_cmap, latin1_only=latin1_only)[:75]
 
     class NotePDF(FPDF):
         def header(self):
+            if not safe_hdr_title:
+                return
             if USE_UNICODE:
-                self.set_font("DejaVuSans-B", size=8)
+                self.set_font(BOLD, size=8)
             else:
                 self.set_font("Helvetica", "B", 8)
             self.set_text_color(100, 116, 139)
-            self.cell(0, 7, safe_hdr_title, align="L")
-            self.ln(1)
+            self.cell(0, 6, safe_hdr_title, align="L", new_x="LMARGIN", new_y="NEXT")
             self.set_draw_color(226, 232, 240)
-            self.line(self.get_x(), self.get_y(), self.w - self.r_margin, self.get_y())
+            self.line(self.l_margin, self.get_y() + 1, self.w - self.r_margin, self.get_y() + 1)
             self.ln(4)
 
         def footer(self):
             self.set_y(-15)
             if USE_UNICODE:
-                self.set_font("DejaVuSans", size=8)
+                self.set_font(BODY, size=8)
             else:
                 self.set_font("Helvetica", "", 8)
             self.set_text_color(148, 163, 184)
@@ -425,25 +511,23 @@ def _build_pdf(content: str, title: str) -> bytes:
     pdf.set_margins(left=18, top=18, right=18)
 
     if USE_UNICODE:
-        # Register all DejaVu variants as named fonts
-        pdf.add_font("DejaVuSans",   fname=FONT_REGULAR)
-        pdf.add_font("DejaVuSans-B", fname=FONT_BOLD)
-        pdf.add_font("DejaVuSans-I", fname=FONT_ITALIC)
-        pdf.add_font("DejaVuSans-BI",fname=FONT_BOLDITALIC)
+        pdf.add_font("DejaVuSans", fname=FONT_REGULAR)
+        pdf.add_font("DejaVuSans-B", fname=FONT_BOLD or FONT_REGULAR)
+        pdf.add_font("DejaVuSans-I", fname=FONT_ITALIC or FONT_REGULAR)
+        pdf.add_font("DejaVuSans-BI", fname=FONT_BOLDITALIC or FONT_BOLD or FONT_REGULAR)
         if FONT_MONO:
             pdf.add_font("DejaVuMono", fname=FONT_MONO)
-        BODY   = "DejaVuSans"
-        BOLD   = "DejaVuSans-B"
-        ITALIC = "DejaVuSans-I"
+        BODY       = "DejaVuSans"
+        BOLD       = "DejaVuSans-B"
+        ITALIC     = "DejaVuSans-I"
         BOLDITALIC = "DejaVuSans-BI"
-        MONO   = "DejaVuMono" if FONT_MONO else "DejaVuSans"
+        MONO       = "DejaVuMono" if FONT_MONO else "DejaVuSans"
     else:
-        # Fallback to built-in fonts (no Unicode math — but won't crash)
-        BODY   = "Helvetica"
-        BOLD   = "Helvetica"
-        ITALIC = "Helvetica"
+        BODY       = "Helvetica"
+        BOLD       = "Helvetica"
+        ITALIC     = "Helvetica"
         BOLDITALIC = "Helvetica"
-        MONO   = "Courier"
+        MONO       = "Courier"
 
     pdf.add_page()
 
@@ -452,94 +536,124 @@ def _build_pdf(content: str, title: str) -> bytes:
     for tag, data in parsed:
 
         if tag == "h1":
-            clean = _clean_for_pdf(data)
+            clean = _clean_for_pdf(data, allowed_cmap=body_cmap, latin1_only=latin1_only)
+            if not clean:
+                continue
+            pdf.set_x(pdf.l_margin)
             pdf.set_font(BOLD, size=16)
             pdf.set_text_color(15, 23, 42)
-            pdf.multi_cell(0, 8, clean, new_x="LMARGIN", new_y="NEXT")
+            _safe_multi_cell(pdf, 0, 8, clean)
             pdf.set_draw_color(79, 70, 229)
             pdf.set_line_width(0.5)
-            pdf.line(pdf.get_x(), pdf.get_y(), pdf.w - pdf.r_margin, pdf.get_y())
+            pdf.line(pdf.l_margin, pdf.get_y(), pdf.w - pdf.r_margin, pdf.get_y())
             pdf.ln(3)
 
         elif tag == "h2":
-            clean = _clean_for_pdf(data)
+            clean = _clean_for_pdf(data, allowed_cmap=body_cmap, latin1_only=latin1_only)
+            if not clean:
+                continue
+            pdf.set_x(pdf.l_margin)
             pdf.ln(3)
             pdf.set_font(BOLD, size=12)
             pdf.set_text_color(30, 41, 59)
-            pdf.multi_cell(0, 7, clean, new_x="LMARGIN", new_y="NEXT")
+            _safe_multi_cell(pdf, 0, 7, clean)
             pdf.set_draw_color(226, 232, 240)
             pdf.set_line_width(0.3)
-            pdf.line(pdf.get_x(), pdf.get_y(), pdf.w - pdf.r_margin, pdf.get_y())
+            pdf.line(pdf.l_margin, pdf.get_y(), pdf.w - pdf.r_margin, pdf.get_y())
             pdf.ln(2)
 
         elif tag == "h3":
-            clean = _clean_for_pdf(data)
+            clean = _clean_for_pdf(data, allowed_cmap=body_cmap, latin1_only=latin1_only)
+            if not clean:
+                continue
+            pdf.set_x(pdf.l_margin)
             pdf.ln(2)
             pdf.set_font(BOLD, size=10)
             pdf.set_text_color(51, 65, 85)
-            pdf.multi_cell(0, 6, clean, new_x="LMARGIN", new_y="NEXT")
+            _safe_multi_cell(pdf, 0, 6, clean)
             pdf.ln(1)
 
         elif tag == "h4":
-            clean = _clean_for_pdf(data)
+            clean = _clean_for_pdf(data, allowed_cmap=body_cmap, latin1_only=latin1_only)
+            if not clean:
+                continue
+            pdf.set_x(pdf.l_margin)
             pdf.set_font(BOLDITALIC, size=9)
             pdf.set_text_color(71, 85, 105)
-            pdf.multi_cell(0, 5, clean, new_x="LMARGIN", new_y="NEXT")
+            _safe_multi_cell(pdf, 0, 5, clean)
 
         elif tag == "bullet":
-            clean = _clean_for_pdf(data)
+            clean = _clean_for_pdf(data, allowed_cmap=body_cmap, latin1_only=latin1_only)
+            if not clean:
+                continue
             pdf.set_font(BODY, size=9)
             pdf.set_text_color(30, 41, 59)
             pdf.set_x(pdf.l_margin + 3)
-            pdf.multi_cell(0, 5.5, f"-  {clean}", new_x="LMARGIN", new_y="NEXT")
+            _safe_multi_cell(pdf, pdf.w - pdf.l_margin - pdf.r_margin - 3, 5.5, f"-  {clean}")
 
         elif tag == "numbered":
-            clean = _clean_for_pdf(data)
+            clean = _clean_for_pdf(data, allowed_cmap=body_cmap, latin1_only=latin1_only)
+            if not clean:
+                continue
             pdf.set_font(BODY, size=9)
             pdf.set_text_color(30, 41, 59)
             pdf.set_x(pdf.l_margin + 3)
-            pdf.multi_cell(0, 5.5, clean, new_x="LMARGIN", new_y="NEXT")
+            _safe_multi_cell(pdf, pdf.w - pdf.l_margin - pdf.r_margin - 3, 5.5, clean)
 
         elif tag == "blockquote":
-            clean = _clean_for_pdf(data)
+            clean = _clean_for_pdf(data, allowed_cmap=body_cmap, latin1_only=latin1_only)
+            if not clean:
+                continue
             pdf.set_fill_color(238, 242, 255)
             pdf.set_font(ITALIC, size=9)
             pdf.set_text_color(67, 56, 202)
             pdf.set_x(pdf.l_margin + 4)
-            pdf.multi_cell(
+            _safe_multi_cell(
+                pdf,
                 pdf.w - pdf.l_margin - pdf.r_margin - 4,
                 5.5,
                 clean,
                 fill=True,
-                new_x="LMARGIN",
-                new_y="NEXT",
             )
             pdf.ln(1)
 
         elif tag == "table":
             rows = data
             if rows:
+                pdf.set_x(pdf.l_margin)
                 pdf.ln(2)
                 pdf.set_font(BODY, size=8)
+                pdf.set_text_color(30, 41, 59)
+                max_cols = max(len(r) for r in rows)
+                norm_rows = []
+                for row in rows:
+                    cleaned = [_clean_for_pdf(c, allowed_cmap=body_cmap, latin1_only=latin1_only) for c in row]
+                    while len(cleaned) < max_cols:
+                        cleaned.append("")
+                    norm_rows.append(cleaned)
                 try:
                     with pdf.table(line_height=5.5) as table:
-                        for r_idx, row in enumerate(rows):
+                        for row in norm_rows:
                             table_row = table.row()
-                            for cell_val in row:
-                                clean_cell = _clean_for_pdf(cell_val)
-                                table_row.cell(clean_cell)
+                            for clean_cell in row:
+                                table_row.cell(clean_cell or " ")
                     pdf.ln(2)
                 except Exception:
-                    for row in rows:
-                        clean_row = " | ".join(_clean_for_pdf(c) for c in row)
-                        pdf.multi_cell(0, 5, clean_row, new_x="LMARGIN", new_y="NEXT")
+                    pdf.set_x(pdf.l_margin)
+                    for row in norm_rows:
+                        clean_row = " | ".join(row)
+                        _safe_multi_cell(pdf, 0, 5, clean_row)
+                    pdf.ln(1)
 
         elif tag == "code":
-            clean_code = _clean_for_pdf(data)
+            clean_code = _clean_for_pdf(data, allowed_cmap=mono_cmap, latin1_only=latin1_only)
+            if not clean_code:
+                continue
+            pdf.set_x(pdf.l_margin)
             pdf.set_fill_color(241, 245, 249)
             pdf.set_font(MONO, size=7)
             pdf.set_text_color(15, 23, 42)
-            pdf.multi_cell(0, 4.5, clean_code, fill=True, new_x="LMARGIN", new_y="NEXT")
+            _safe_multi_cell(pdf, 0, 4.5, clean_code, fill=True)
             pdf.ln(2)
 
         elif tag == "hr":
@@ -550,10 +664,13 @@ def _build_pdf(content: str, title: str) -> bytes:
             pdf.ln(2)
 
         elif tag == "text":
-            clean = _clean_for_pdf(data)
+            clean = _clean_for_pdf(data, allowed_cmap=body_cmap, latin1_only=latin1_only)
+            if not clean:
+                continue
+            pdf.set_x(pdf.l_margin)
             pdf.set_font(BODY, size=9)
             pdf.set_text_color(30, 41, 59)
-            pdf.multi_cell(0, 5.5, clean, new_x="LMARGIN", new_y="NEXT")
+            _safe_multi_cell(pdf, 0, 5.5, clean)
 
         elif tag == "blank":
             pdf.ln(1.5)
@@ -570,9 +687,9 @@ def download_notes(request: DownloadRequest):
     """
     Convert Markdown notes to PDF or DOCX and stream as a file download.
     """
-    fmt = request.format.lower()
-    safe_title = re.sub(r"[^\w\s-]", "", request.title)[:60].strip()
-    filename_base = safe_title.replace(" ", "_") or "lecture_notes"
+    fmt = request.format.lower().strip()
+    safe_title = re.sub(r"[^A-Za-z0-9\s-]", "", request.title or "")[:60].strip()
+    filename_base = re.sub(r"\s+", "_", safe_title) or "lecture_notes"
 
     if fmt == "docx":
         try:

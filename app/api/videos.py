@@ -173,6 +173,23 @@ def process_video(
     # ── Layer 1: True Cache Hit (Instant response — 0 translation, 0 embedding API calls) ──
     if existing and existing.status == "ready" and chroma_count > 0 and not is_corrupted and not request.force_reprocess:
         chunk_count = len(existing.chunks)
+        if chunk_count == 0:
+            try:
+                from app.models.db import Chunk as ChunkModel
+                cached_chunks = get_all_chunks(youtube_video_id)
+                for chunk in cached_chunks:
+                    db.add(ChunkModel(
+                        video_id=existing.id,
+                        text=chunk["text"],
+                        start_time=chunk["start_time"],
+                        end_time=chunk["end_time"],
+                        chunk_index=chunk["chunk_index"],
+                        chroma_id=f"{youtube_video_id}_chunk_{chunk['chunk_index']}",
+                    ))
+                db.commit()
+                chunk_count = len(cached_chunks)
+            except Exception as chunk_err:
+                print(f"[videos] Warning: failed to restore chunk metadata: {chunk_err}")
         _link_user_video(db, user.id, existing.id)
         print(f"[videos] Cache hit: '{youtube_video_id}' ({chunk_count} chunks, {chroma_count} in ChromaDB) linked to user {user.email}. Skipping API calls.")
         return ProcessVideoResponse(
@@ -262,6 +279,9 @@ def process_video(
 
     if existing:
         video_record = existing
+        video_record.title = transcript_data["title"]
+        video_record.channel = transcript_data["channel"]
+        video_record.raw_transcript = transcript_data["full_text"]
         video_record.status = "processing"
         video_record.error_message = None
     else:
@@ -381,9 +401,6 @@ def get_video_chunks(video_id: str, db: Session = Depends(get_db)):
     if not video:
         raise HTTPException(status_code=404, detail=f"Video with id '{video_id}' not found.")
 
-    chunks = (
-        db.query(from_import_Chunk if False else Video)  # type hint
-    )
     from app.models.db import Chunk as ChunkModel
     chunk_records = (
         db.query(ChunkModel)
@@ -415,13 +432,12 @@ def get_video_chunks(video_id: str, db: Session = Depends(get_db)):
 @router.post("/{video_id}/delete")
 def delete_video(
     video_id: str,
-    user: Optional[User] = Depends(get_current_user_optional),
+    user: User = Depends(get_current_user),
     db: Session = Depends(get_db),
 ):
     """
-    Permanently delete a video lecture from the database and vector store.
-    - Purges the ChromaDB collection from disk.
-    - Removes all associated chunks, chat history, notes, quizzes, user links, and the video row.
+    Remove a lecture from the signed-in user's library.
+    Purges the shared Video row and vector store only when no other users retain access.
     """
     try:
         vid_id_int = int(video_id)
@@ -435,20 +451,30 @@ def delete_video(
     youtube_video_id = video.youtube_video_id
     video_title = video.title or "Lecture"
 
-    # Purge ChromaDB collection from disk
-    from app.core.vectorstore import delete_collection
-    delete_collection(youtube_video_id)
-
-    # Delete Video row (SQLAlchemy cascade deletes chunks, notes, chat_history, quiz_attempts, user_videos)
-    db.delete(video)
+    # Remove only this user's ownership link first
+    db.query(UserVideo).filter(
+        UserVideo.user_id == user.id,
+        UserVideo.video_id == vid_id_int,
+    ).delete(synchronize_session=False)
     db.commit()
-    print(f"[videos] Video ID {vid_id_int} ('{video_title}' - {youtube_video_id}) completely purged from SQLite and ChromaDB.")
+
+    remaining_links = db.query(UserVideo).filter(UserVideo.video_id == vid_id_int).count()
+    purged = False
+    if remaining_links == 0:
+        from app.core.vectorstore import delete_collection
+        delete_collection(youtube_video_id)
+        db.delete(video)
+        db.commit()
+        purged = True
+        print(f"[videos] Video ID {vid_id_int} ('{video_title}' - {youtube_video_id}) completely purged from database and vector store.")
+    else:
+        print(f"[videos] Unlinked video ID {vid_id_int} for user {user.email}; kept shared data for {remaining_links} other user(s).")
 
     return {
         "status": "success",
-        "message": f"Lecture '{video_title}' permanently deleted from database.",
+        "message": f"Lecture '{video_title}' removed from your library.",
         "video_id": str(vid_id_int),
-        "purged_completely": True,
+        "purged_completely": purged,
     }
 
 

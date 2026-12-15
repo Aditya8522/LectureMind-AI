@@ -155,10 +155,10 @@ function renderUserWidget(user) {
     showElement(loggedInBox);
 
     // Compute initials from name (e.g. "Aditya Mali" -> "AM")
-    const names = (user.name || "User").trim().split(" ");
+    const names = (user.name || "User").trim().split(/\s+/).filter(Boolean);
     const initials = names.length > 1
       ? (names[0][0] + names[names.length - 1][0]).toUpperCase()
-      : names[0].slice(0, 2).toUpperCase();
+      : (names[0] || "U").slice(0, 2).toUpperCase();
 
     const avatarEl = document.getElementById("sidebar-user-avatar");
     if (avatarEl) {
@@ -264,11 +264,10 @@ async function handleAuthSubmit(event) {
       body: JSON.stringify(body),
     });
 
-    const data = await res.json();
-
     if (!res.ok) {
-      throw new Error(data.detail || "Authentication failed.");
+      throw new Error(await parseErrorDetail(res, "Authentication failed."));
     }
+    const data = await res.json();
 
     // Success
     authToken = data.token;
@@ -307,8 +306,8 @@ async function handleGuestLogin() {
       headers: { "Content-Type": "application/json" },
     });
 
+    if (!res.ok) throw new Error(await parseErrorDetail(res, "Guest sign in failed."));
     const data = await res.json();
-    if (!res.ok) throw new Error(data.detail || "Guest sign in failed.");
 
     authToken = data.token;
     currentUser = data.user;
@@ -343,6 +342,7 @@ function handleLogout() {
     localStorage.removeItem("lecturemind_active_video_id");
   }
 
+  resetActiveWorkspaceState();
   closeUserDropdown();
   renderUserWidget(null);
   loadLibrary();
@@ -438,25 +438,30 @@ async function executeVideoProcessing(url, btnId, loaderId, errorId) {
       body: JSON.stringify({ youtube_url: url }),
     });
 
-    const data = await response.json();
-
     if (!response.ok) {
       if (response.status === 401) {
         pendingProcessUrl = url;
         openAuthModal("login", "Your session expired. Please sign in again to process lectures.");
         return;
       }
-      throw new Error(data.detail || "Video processing failed.");
+      throw new Error(await parseErrorDetail(response, "Video processing failed."));
     }
+    const data = await response.json();
 
     // Processing Success!
     currentVideoId = String(data.video_id);
     currentYouTubeId = data.youtube_video_id;
     currentVideoTitle = data.title || `Lecture (${currentYouTubeId})`;
+    allTranscriptSegments = [];
 
     localStorage.setItem("lecturemind_active_video_id", String(data.video_id));
 
+    resetQuizToEmptyState();
+    const filterInput = document.getElementById("transcript-filter-input");
+    if (filterInput) filterInput.value = "";
+
     updateUIForLoadedVideo(data);
+    switchMainTab("chat");
     switchMainView("workspace");
     initYouTubePlayer(currentYouTubeId);
     renderSuggestions(DEFAULT_SUGGESTIONS);
@@ -465,9 +470,9 @@ async function executeVideoProcessing(url, btnId, loaderId, errorId) {
     fetchAndDisplaySavedNotes(currentVideoId);
 
     // Refresh the library and user stats
-    loadLibrary();
+    await loadLibrary();
     if (currentUser) {
-      currentUser.video_count = (currentUser.video_count || 0) + 1;
+      currentUser.video_count = cachedLibraryVideos.length;
       renderUserWidget(currentUser);
     }
 
@@ -578,7 +583,6 @@ function renderLibraryUI(videos) {
       ? new Date(v.processed_at).toLocaleDateString("en-IN", { month: "short", day: "numeric" })
       : "";
     const safeTitle = escapeHtml(v.title || "Untitled");
-    const escapedForAttr = safeTitle.replace(/'/g, "\\'");
     return `
       <div class="library-item ${isActive ? "active" : ""}"
            data-video-id="${v.video_id}"
@@ -597,8 +601,8 @@ function renderLibraryUI(videos) {
           </div>
         </div>
         <button class="library-item-delete"
-                title="Delete lecture from database"
-                onclick="openDeleteVideoModal(event, '${v.video_id}', '${escapedForAttr}')">
+                title="Remove lecture from library"
+                onclick="openDeleteVideoModal(event, '${v.video_id}')">
           <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
             <polyline points="3 6 5 6 21 6"></polyline>
             <path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"></path>
@@ -619,13 +623,14 @@ function handleLibraryCardClick(videoId) {
 
 // ── Delete Lecture Modals & Logic ─────────────────────────────────────────────
 
-function openDeleteVideoModal(event, videoId, videoTitle) {
+function openDeleteVideoModal(event, videoId, videoTitle = null) {
   if (event) {
     event.stopPropagation();
     event.preventDefault();
   }
   pendingDeleteVideoId = String(videoId);
-  pendingDeleteVideoTitle = videoTitle || "this lecture";
+  const matched = cachedLibraryVideos.find(v => String(v.video_id) === pendingDeleteVideoId);
+  pendingDeleteVideoTitle = videoTitle || (matched ? matched.title : "") || "this lecture";
 
   const preview = document.getElementById("delete-video-title-preview");
   if (preview) preview.textContent = pendingDeleteVideoTitle;
@@ -677,39 +682,22 @@ async function confirmDeleteVideo() {
       });
     }
 
-    const data = await res.json();
-
     if (!res.ok) {
-      throw new Error(data.detail || "Failed to delete video lecture");
+      throw new Error(await parseErrorDetail(res, "Failed to delete video lecture"));
     }
-
 
     // If currently active video was deleted, reset workspace state
     if (String(currentVideoId) === targetId) {
-      currentVideoId = null;
-      currentYouTubeId = null;
-      currentVideoTitle = null;
-      localStorage.removeItem("lecturemind_active_video_id");
-
-      // Reset sidebar & topbar text
-      const topbarTitle = document.getElementById("topbar-title");
-      if (topbarTitle) topbarTitle.textContent = "New lecture";
-      const sidebarTitle = document.getElementById("sidebar-video-title");
-      if (sidebarTitle) sidebarTitle.textContent = "No lecture selected";
-      const sidebarChunks = document.getElementById("sidebar-video-chunks");
-      if (sidebarChunks) sidebarChunks.textContent = "Paste a URL to begin";
-      const activeDeleteBtn = document.getElementById("active-video-delete-btn");
-      if (activeDeleteBtn) activeDeleteBtn.classList.add("hidden");
-
-      // Stop player and return to home/onboarding view
-      if (ytPlayer && typeof ytPlayer.stopVideo === "function") {
-        try { ytPlayer.stopVideo(); } catch (e) {}
-      }
+      resetActiveWorkspaceState();
       goToMainPage();
     }
 
     closeDeleteVideoModal();
     await loadLibrary();
+    if (currentUser) {
+      currentUser.video_count = cachedLibraryVideos.length;
+      renderUserWidget(currentUser);
+    }
     showToast(`Removed "${targetTitle}"`, "info");
 
   } catch (err) {
@@ -732,11 +720,19 @@ async function loadVideoFromLibrary(videoId, youtubeId, title, chunkCount, isAut
   currentVideoId = String(videoId);
   currentYouTubeId = youtubeId;
   currentVideoTitle = title || `Lecture (${youtubeId})`;
+  allTranscriptSegments = [];
 
   // Save to localStorage for automatic reload persistence
   localStorage.setItem("lecturemind_active_video_id", String(videoId));
 
+  resetQuizToEmptyState();
+  const filterInput = document.getElementById("transcript-filter-input");
+  if (filterInput) filterInput.value = "";
+  const rawContainer = document.getElementById("raw-transcript-text-container");
+  if (rawContainer) rawContainer.innerHTML = `<div class="transcript-loading-state">Loading full transcript...</div>`;
+
   updateUIForLoadedVideo({ video_id: videoId, title: currentVideoTitle, chunk_count: chunkCount });
+  switchMainTab("chat");
   switchMainView("workspace");
   initYouTubePlayer(youtubeId);
   renderSuggestions(DEFAULT_SUGGESTIONS);
@@ -817,6 +813,7 @@ async function fetchAndDisplayChatHistory(videoId) {
       return;
     }
     const data = await res.json();
+    if (String(currentVideoId) !== String(videoId)) return;
 
     container.innerHTML = ""; // Clear existing
 
@@ -891,6 +888,7 @@ async function fetchAndDisplaySavedNotes(videoId) {
       return;
     }
     const data = await res.json();
+    if (String(currentVideoId) !== String(videoId)) return;
 
     if (data && data.content && data.content.trim()) {
       currentNotesContent = data.content;
@@ -917,6 +915,7 @@ async function fetchAndDisplayTranscript(videoId) {
     const res = await fetch(`/api/videos/${videoId}/chunks`);
     if (!res.ok) return;
     const data = await res.json();
+    if (String(currentVideoId) !== String(videoId)) return;
 
     allTranscriptSegments = data.chunks || [];
 
@@ -979,14 +978,15 @@ async function sendChatMessage() {
       }),
     });
 
-    const data = await response.json();
-    removeTypingIndicator(typingId);
-
     if (!response.ok) {
-      appendChatBubble(`${data.detail || "Error generating response."}`, "bot", []);
+      const detail = await parseErrorDetail(response, "Error generating response.");
+      removeTypingIndicator(typingId);
+      appendChatBubble(detail, "bot", []);
       return;
     }
 
+    const data = await response.json();
+    removeTypingIndicator(typingId);
     appendChatBubble(data.answer, "bot", data.cited_timestamps || []);
 
   } catch (err) {
@@ -1102,7 +1102,16 @@ function switchMainView(view) {
 }
 
 function switchMainTab(tabKey) {
+  if (!currentVideoId && tabKey !== "chat") {
+    showToast("Please select or analyze a lecture first.", "info");
+    return;
+  }
+
   activeTab = tabKey;
+
+  if (currentVideoId) {
+    switchMainView("workspace");
+  }
 
   const workspace = document.getElementById("study-workspace");
   if (workspace) {
@@ -1234,7 +1243,63 @@ function formatTime(seconds) {
 }
 
 function escapeHtml(str) {
-  return str.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
+  return String(str ?? "")
+    .replace(/&/g, "&amp;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;")
+    .replace(/"/g, "&quot;")
+    .replace(/'/g, "&#39;");
+}
+
+async function parseErrorDetail(resp, fallback = "Request failed.") {
+  try {
+    const raw = await resp.text();
+    if (!raw) return fallback;
+    try {
+      const parsed = JSON.parse(raw);
+      return parsed.detail || parsed.message || fallback;
+    } catch {
+      return raw.slice(0, 200) || fallback;
+    }
+  } catch {
+    return fallback;
+  }
+}
+
+function resetActiveWorkspaceState() {
+  currentVideoId = null;
+  currentYouTubeId = null;
+  currentVideoTitle = null;
+  allTranscriptSegments = [];
+  isPlayerReady = false;
+  if (typeof localStorage !== "undefined") {
+    localStorage.removeItem("lecturemind_active_video_id");
+  }
+
+  const topbarTitle = document.getElementById("topbar-title");
+  if (topbarTitle) topbarTitle.textContent = "New lecture";
+  const sidebarTitle = document.getElementById("sidebar-video-title");
+  if (sidebarTitle) sidebarTitle.textContent = "No lecture selected";
+  const sidebarChunks = document.getElementById("sidebar-video-chunks");
+  if (sidebarChunks) sidebarChunks.textContent = "Paste a URL to begin";
+  const activeDeleteBtn = document.getElementById("active-video-delete-btn");
+  if (activeDeleteBtn) activeDeleteBtn.classList.add("hidden");
+
+  if (youtubePlayer && typeof youtubePlayer.stopVideo === "function") {
+    try { youtubePlayer.stopVideo(); } catch (e) {}
+  }
+
+  const filterInput = document.getElementById("transcript-filter-input");
+  if (filterInput) filterInput.value = "";
+  const segContainer = document.getElementById("transcript-segments-container");
+  if (segContainer) segContainer.innerHTML = `<div class="transcript-loading-state">Transcript synchronized with playback...</div>`;
+  const rawContainer = document.getElementById("raw-transcript-text-container");
+  if (rawContainer) rawContainer.innerHTML = `<div class="transcript-loading-state">Load a video to view the full transcript.</div>`;
+
+  resetNotesToEmptyState();
+  resetQuizToEmptyState();
+  const chatContainer = document.getElementById("chat-messages-container");
+  if (chatContainer) chatContainer.innerHTML = "";
 }
 
 function formatMarkdown(text) {
@@ -1268,6 +1333,8 @@ async function generateNotes() {
     return;
   }
 
+  const previousNotes = currentNotesContent;
+
   // Show loading, hide others and outline
   showElement(document.getElementById("notes-loading"));
   hideElement(document.getElementById("notes-empty"));
@@ -1288,8 +1355,7 @@ async function generateNotes() {
     });
 
     if (!resp.ok) {
-      const err = await resp.json();
-      throw new Error(err.detail || "Notes generation failed.");
+      throw new Error(await parseErrorDetail(resp, "Notes generation failed."));
     }
 
     const data = await resp.json();
@@ -1301,7 +1367,12 @@ async function generateNotes() {
 
   } catch (err) {
     showToast(`Error: ${err.message}`, "error");
-    resetNotesToEmptyState();
+    if (previousNotes) {
+      currentNotesContent = previousNotes;
+      renderNotesOutput(previousNotes, currentNotesMode);
+    } else {
+      resetNotesToEmptyState();
+    }
   } finally {
     hideElement(document.getElementById("notes-loading"));
     document.getElementById("generate-notes-btn").disabled = false;
@@ -1368,14 +1439,15 @@ function generateTableOfContents() {
     const id = `toc-sec-${index}`;
     h.id = id;
     const isH3 = h.tagName.toLowerCase() === "h3";
-    const text = h.textContent.replace(/^[\d\.\s\-\:\▶]+/, "").trim() || h.textContent;
+    const text = h.textContent.replace(/^\d+[\.\)]\s+/, "").trim() || h.textContent.trim();
+    const safeText = escapeHtml(text);
 
     const item = document.createElement("a");
     item.className = `outline-nav-item ${isH3 ? "level-3" : "level-2"}`;
     item.dataset.targetId = id;
     item.innerHTML = `
       <span class="outline-item-num">${index + 1}.</span>
-      <span class="outline-item-text" title="${text}">${text}</span>
+      <span class="outline-item-text" title="${safeText}">${safeText}</span>
     `;
     item.onclick = (e) => {
       e.preventDefault();
@@ -1422,11 +1494,10 @@ async function copyFullNotes() {
   try {
     await navigator.clipboard.writeText(currentNotesContent);
     const label = document.getElementById("copy-notes-label");
-    const originalText = label ? label.textContent : "Copy Notes";
     if (label) label.textContent = "Copied";
     showToast("Notes copied to clipboard", "info");
     setTimeout(() => {
-      if (label) label.textContent = originalText;
+      if (label) label.textContent = "Copy";
     }, 2000);
   } catch (e) {
     showToast("Could not copy notes to clipboard", "error");
@@ -1472,6 +1543,8 @@ async function downloadNotes(format = "md") {
   }
 
   // ── PDF / DOCX: server-side generation ────────────────────────────────────
+  const downloadBtn = document.getElementById("download-notes-btn");
+  if (downloadBtn) downloadBtn.disabled = true;
   showToast(`Generating ${format.toUpperCase()}…`, "info");
   try {
     const resp = await fetch("/api/notes/download", {
@@ -1485,8 +1558,7 @@ async function downloadNotes(format = "md") {
     });
 
     if (!resp.ok) {
-      const err = await resp.json();
-      throw new Error(err.detail || "Download failed.");
+      throw new Error(await parseErrorDetail(resp, "Download failed."));
     }
 
     const blob = await resp.blob();
@@ -1500,6 +1572,8 @@ async function downloadNotes(format = "md") {
     showToast(`Downloaded as ${format.toUpperCase()}!`, "info");
   } catch (err) {
     showToast(`Error: ${err.message}`, "error");
+  } finally {
+    if (downloadBtn) downloadBtn.disabled = false;
   }
 }
 
@@ -1511,34 +1585,64 @@ function tsToSec(tsStr) {
 
 // Simple, robust syntax highlighting for lecture code blocks
 function highlightPythonSyntax(rawCode) {
-  let escaped = escapeHtml(rawCode);
+  const escaped = String(rawCode ?? "")
+    .replace(/&/g, "&amp;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;");
 
-  // Strings (quoted text)
-  escaped = escaped.replace(/(["'])(?:(?=(\\?))\2.)*?\1/g, '<span class="tok-str">$&</span>');
-
-  // Keywords
-  const kwRegex = /\b(from|import|def|class|return|if|elif|else|for|while|in|as|with|try|except|finally|raise|yield|async|await|lambda|pass|break|continue|True|False|None|self|print)\b/g;
-  escaped = escaped.replace(kwRegex, '<span class="tok-kw">$&</span>');
-
-  // Comments (# ...) per line
-  const lines = escaped.split("\n");
-  const processed = lines.map(line => {
-    const hashIdx = line.indexOf("#");
-    if (hashIdx >= 0 && !line.slice(0, hashIdx).includes('class="tok-')) {
-      const codePart = line.slice(0, hashIdx);
-      const commentPart = line.slice(hashIdx).replace(/<[^>]+>/g, "");
-      return codePart + `<span class="tok-comment">${commentPart}</span>`;
-    }
-    return line;
+  const tokenRegex = /(#[^\n]*)|(["'])(?:(?=(\\?))\3.)*?\2|\b(from|import|def|class|return|if|elif|else|for|while|in|as|with|try|except|finally|raise|yield|async|await|lambda|pass|break|continue|True|False|None|self|print)\b/g;
+  return escaped.replace(tokenRegex, (match, comment, quote, _esc, keyword) => {
+    if (comment) return `<span class="tok-comment">${comment}</span>`;
+    if (quote) return `<span class="tok-str">${match}</span>`;
+    if (keyword) return `<span class="tok-kw">${keyword}</span>`;
+    return match;
   });
-
-  return processed.join("\n");
 }
 
 // Full Markdown renderer (supports headings, bold, italic, lists, tables, fenced code, hr)
 function renderMarkdownFull(text) {
-  // ── 0. Extract and protect ALL LaTeX math BEFORE any HTML escaping ─────────
-  // We stash math regions into placeholder tokens so they survive escaping.
+  if (!text) return "";
+  text = String(text).replace(/\r\n/g, "\n").replace(/\r/g, "\n");
+
+  // ── 0. Protect fenced code blocks & inline code BEFORE math/markdown rules ─
+  const codeBlockStash = [];
+  let codeBlockCounter = 0;
+  text = text.replace(/```(\w*)\n?([\s\S]*?)```/g, (_, lang, code) => {
+    codeBlockCounter++;
+    const idx = codeBlockStash.length;
+    const blockId = `notes-code-${Date.now()}-${codeBlockCounter}`;
+    const displayLang = (lang || "python").toUpperCase();
+    const cleanCode = code.trim();
+    const highlightedCode = (lang.toLowerCase() === "python" || !lang)
+      ? highlightPythonSyntax(cleanCode)
+      : escapeHtml(cleanCode);
+
+    codeBlockStash.push(
+      `<div class="notes-code-block" id="${blockId}">` +
+        `<div class="code-block-header">` +
+          `<span class="code-lang-label"><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="16 18 22 12 16 6"></polyline><polyline points="8 6 2 12 8 18"></polyline></svg> ${escapeHtml(displayLang)}</span>` +
+          `<button class="code-copy-btn" onclick="copyCodeBlock('${blockId}')" title="Copy code">` +
+            `<svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">` +
+              `<rect x="9" y="9" width="13" height="13" rx="2" ry="2"></rect>` +
+              `<path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"></path>` +
+            `</svg>` +
+            `<span>Copy Code</span>` +
+          `</button>` +
+        `</div>` +
+        `<pre class="code-pre"><code class="code-content">${highlightedCode}</code></pre>` +
+      `</div>`
+    );
+    return `%%CODEBLOCK_${idx}%%`;
+  });
+
+  const inlineCodeStash = [];
+  text = text.replace(/`([^`\n]+)`/g, (_, code) => {
+    const idx = inlineCodeStash.length;
+    inlineCodeStash.push(`<code>${escapeHtml(code)}</code>`);
+    return `%%INLINECODE_${idx}%%`;
+  });
+
+  // ── 1. Extract and protect ALL LaTeX math BEFORE HTML escaping ────────────
   const mathStash = [];
 
   function stashMath(raw, displayMode) {
@@ -1547,63 +1651,35 @@ function renderMarkdownFull(text) {
     return `%%MATH_${idx}%%`;
   }
 
-  // Protect display math first ($$...$$) — greedy multi-line, no HTML escape
+  // Protect display math first ($$...$$) — multi-line, no HTML escape
   text = text.replace(/\$\$([\s\S]+?)\$\$/g, (_, inner) => stashMath(inner.trim(), true));
 
   // Protect inline math ($...$) — single-line only, not empty
   text = text.replace(/\$([^\n$]+?)\$/g, (_, inner) => stashMath(inner.trim(), false));
 
-  // ── Now safe to escape remaining HTML ──────────────────────────────────────
+  // ── 2. Now safe to escape remaining HTML ───────────────────────────────────
   let html = text
     .replace(/&/g, "&amp;")
     .replace(/</g, "&lt;")
     .replace(/>/g, "&gt;");
 
-  // ── 1. Fenced code blocks (```lang ... ```) — must run BEFORE inline rules ──
-  let codeBlockCounter = 0;
-  html = html.replace(/```(\w*)\n?([\s\S]*?)```/g, (_, lang, code) => {
-    codeBlockCounter++;
-    const blockId = `notes-code-${Date.now()}-${codeBlockCounter}`;
-    const displayLang = (lang || "python").toUpperCase();
-    const cleanCode = code.trim();
-    const highlightedCode = (lang.toLowerCase() === "python" || !lang)
-      ? highlightPythonSyntax(cleanCode)
-      : escapeHtml(cleanCode);
-
-    return `<div class="notes-code-block" id="${blockId}">` +
-      `<div class="code-block-header">` +
-        `<span class="code-lang-label"><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="16 18 22 12 16 6"></polyline><polyline points="8 6 2 12 8 18"></polyline></svg> ${displayLang}</span>` +
-        `<button class="code-copy-btn" onclick="copyCodeBlock('${blockId}')" title="Copy code">` +
-          `<svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">` +
-            `<rect x="9" y="9" width="13" height="13" rx="2" ry="2"></rect>` +
-            `<path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"></path>` +
-          `</svg>` +
-          `<span>Copy Code</span>` +
-        `</button>` +
-      `</div>` +
-      `<pre class="code-pre"><code class="code-content">${highlightedCode}</code></pre>` +
-    `</div>`;
-  });
-
-
-  // ── 2. Headings ──
+  // ── 3. Headings ──
   html = html
     .replace(/^#### (.+)$/gm, "<h4>$1</h4>")
     .replace(/^### (.+)$/gm, "<h3>$1</h3>")
     .replace(/^## (.+)$/gm,  "<h2>$1</h2>")
     .replace(/^# (.+)$/gm,   "<h1>$1</h1>");
 
-  // ── 3. Inline formatting ──
+  // ── 4. Inline formatting ──
   html = html
     .replace(/\*\*\*(.+?)\*\*\*/g, "<strong><em>$1</em></strong>")
     .replace(/\*\*(.+?)\*\*/g,     "<strong>$1</strong>")
-    .replace(/\*(.+?)\*/g,         "<em>$1</em>")
-    .replace(/`([^`]+)`/g,         "<code>$1</code>");
+    .replace(/\*(.+?)\*/g,         "<em>$1</em>");
 
-  // ── 4. Horizontal rules ──
+  // ── 5. Horizontal rules ──
   html = html.replace(/^---$/gm, "<hr>");
 
-  // ── 5. Tables ──
+  // ── 6. Tables ──
   html = html.replace(/((?:^\|.+\|\n?)+)/gm, (block) => {
     const rows = block.trim().split("\n");
     if (rows.length < 2) return block;
@@ -1630,7 +1706,7 @@ function renderMarkdownFull(text) {
     return tableHtml;
   });
 
-  // ── 6. Blockquotes (> text) ──
+  // ── 7. Blockquotes (> text) ──
   html = html.replace(/((?:^&gt;.+\n?)+)/gm, (block) => {
     const inner = block
       .split("\n")
@@ -1640,7 +1716,7 @@ function renderMarkdownFull(text) {
     return `<blockquote>${inner}</blockquote>`;
   });
 
-  // ── 7. Lists ──
+  // ── 8. Lists ──
   html = html
     .replace(/^\d+\. (.+)$/gm, "<li class='ordered'>$1</li>")
     .replace(/^[*\-] (.+)$/gm,  "<li>$1</li>")
@@ -1650,20 +1726,20 @@ function renderMarkdownFull(text) {
       return `<${tag}>${m}</${tag}>`;
     });
 
-  // ── 8. Timestamps → clickable pills ──
+  // ── 9. Timestamps → clickable pills ──
   html = html.replace(/\[(\d{1,2}:\d{2}(?::\d{2})?)\]/g,
     '<button class="ts-pill inline-ts" onclick="seekTo(tsToSec(\'$1\'))">▶ $1</button>'
   );
 
-  // ── 9. Newlines → <br> (but NOT inside block elements) ──
+  // ── 10. Newlines → <br> (outside block elements) ──
   html = html.replace(/\n/g, "<br>");
 
-  // ── 10. Clean up <br> injected inside block tags ──
+  // ── 11. Clean up <br> injected inside block tags ──
   html = html
     .replace(/<br>\s*(<\/?(?:table|thead|tbody|tr|th|td|ul|ol|li|h[1-4]|pre|div|hr|blockquote)[^>]*>)/gi, "$1")
     .replace(/(<\/?(?:table|thead|tbody|tr|th|td|ul|ol|li|h[1-4]|pre|div|hr|blockquote)[^>]*>)\s*<br>/gi, "$1");
 
-  // ── 11. Restore stashed LaTeX math as KaTeX-rendered spans ─────────────────
+  // ── 12. Restore stashed LaTeX math, inline code, and code blocks ────────────
   html = html.replace(/%%MATH_(\d+)%%/g, (_, idx) => {
     const { raw, displayMode } = mathStash[parseInt(idx)];
     try {
@@ -1677,11 +1753,13 @@ function renderMarkdownFull(text) {
     } catch (e) {
       console.warn("[KaTeX] Render error:", e.message, raw);
     }
-    // Fallback: show raw LaTeX wrapped in a styled span
     return displayMode
-      ? `<span class="math-display">\\[${raw}\\]</span>`
-      : `<span class="math-inline">\\(${raw}\\)</span>`;
+      ? `<span class="math-display">\\[${escapeHtml(raw)}\\]</span>`
+      : `<span class="math-inline">\\(${escapeHtml(raw)}\\)</span>`;
   });
+
+  html = html.replace(/%%INLINECODE_(\d+)%%/g, (_, idx) => inlineCodeStash[parseInt(idx)]);
+  html = html.replace(/(?:<br>)?%%CODEBLOCK_(\d+)%%(?:<br>)?/g, (_, idx) => codeBlockStash[parseInt(idx)]);
 
   return html;
 
@@ -1723,8 +1801,7 @@ async function generateQuiz() {
     });
 
     if (!resp.ok) {
-      const err = await resp.json();
-      throw new Error(err.detail || "Quiz generation failed.");
+      throw new Error(await parseErrorDetail(resp, "Quiz generation failed."));
     }
 
     const data = await resp.json();
@@ -1780,6 +1857,8 @@ function renderQuizQuestions(questions) {
   });
 
   updateAnsweredCount();
+  const submitBtn = document.getElementById("quiz-submit-btn");
+  if (submitBtn) submitBtn.disabled = false;
   showElement(document.getElementById("quiz-questions-area"));
   hideElement(document.getElementById("quiz-empty"));
 }
@@ -1830,8 +1909,7 @@ async function submitQuiz() {
     });
 
     if (!resp.ok) {
-      const err = await resp.json();
-      throw new Error(err.detail || "Submission failed.");
+      throw new Error(await parseErrorDetail(resp, "Submission failed."));
     }
 
     const results = await resp.json();
@@ -1907,15 +1985,26 @@ function renderQuizResults(results) {
   showToast(`${grade} ${percentage}% (${correct_count}/${total})`, "info");
 }
 
-function retakeQuiz() {
-  // Reset everything and go back to generate state
+function resetQuizToEmptyState() {
   userQuizAnswers = {};
   currentQuizId = null;
   currentQuizQuestions = [];
+  hideElement(document.getElementById("quiz-loading"));
   hideElement(document.getElementById("quiz-results-area"));
   hideElement(document.getElementById("quiz-questions-area"));
   showElement(document.getElementById("quiz-empty"));
-  document.getElementById("generate-quiz-btn").disabled = false;
+  const qList = document.getElementById("quiz-questions-list");
+  if (qList) qList.innerHTML = "";
+  const rList = document.getElementById("quiz-results-list");
+  if (rList) rList.innerHTML = "";
+  const genBtn = document.getElementById("generate-quiz-btn");
+  if (genBtn) genBtn.disabled = false;
+  const subBtn = document.getElementById("quiz-submit-btn");
+  if (subBtn) subBtn.disabled = false;
+}
+
+function retakeQuiz() {
+  resetQuizToEmptyState();
 }
 
 
@@ -1976,17 +2065,16 @@ function copyCodeBlock(blockId) {
   const codeEl = container.querySelector(".code-content");
   if (!codeEl) return;
   const text = codeEl.innerText;
+  const btn = container.querySelector(".code-copy-btn");
+  if (!btn || btn.classList.contains("copied")) return;
   navigator.clipboard.writeText(text).then(() => {
-    const btn = container.querySelector(".code-copy-btn");
-    if (btn) {
-      const origHtml = btn.innerHTML;
-      btn.innerHTML = `<span>✓ Copied</span>`;
-      btn.classList.add("copied");
-      setTimeout(() => {
-        btn.innerHTML = origHtml;
-        btn.classList.remove("copied");
-      }, 2000);
-    }
+    const origHtml = btn.innerHTML;
+    btn.innerHTML = `<span>✓ Copied</span>`;
+    btn.classList.add("copied");
+    setTimeout(() => {
+      btn.innerHTML = origHtml;
+      btn.classList.remove("copied");
+    }, 2000);
   }).catch(() => {
     showToast("Failed to copy code", "error");
   });
