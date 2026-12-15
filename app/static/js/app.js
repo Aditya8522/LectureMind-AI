@@ -960,6 +960,7 @@ async function sendChatMessage() {
   if (!question || !currentVideoId) return;
 
   textarea.value = "";
+  textarea.style.height = "";
   sendBtn.disabled = true;
 
   // Append user bubble
@@ -1397,6 +1398,7 @@ function renderNotesOutput(markdownContent, mode) {
   if (genBtnText) genBtnText.textContent = "Regenerate Notes";
 
   body.innerHTML = renderMarkdownFull(markdownContent);
+  enhanceResizableTables(body);
 
   // Generate dynamic Table of Contents Outline
   generateTableOfContents();
@@ -1703,7 +1705,7 @@ function renderMarkdownFull(text) {
 
     if (inBody) tableHtml += "</tbody>";
     tableHtml += "</table>";
-    return tableHtml;
+    return `<div class="notes-table-wrap">${tableHtml}</div>`;
   });
 
   // ── 7. Blockquotes (> text) ──
@@ -2080,9 +2082,209 @@ function copyCodeBlock(blockId) {
   });
 }
 
+// ── Stretchable Panels, Width Presets, Composer & Table Column Resizers ────────
+function applyNotesWidth(widthVal, persist = true) {
+  const val = widthVal || "100%";
+  document.documentElement.style.setProperty("--notes-max-w", val);
+  document.querySelectorAll("#notes-width-toggle .width-pill").forEach(btn => {
+    btn.classList.toggle("active", btn.dataset.width === val);
+  });
+  if (persist && typeof localStorage !== "undefined") {
+    localStorage.setItem("lecturemind_notes_width", val);
+  }
+}
+
+function setNotesWidthPreset(widthVal) {
+  applyNotesWidth(widthVal, true);
+}
+
+function enhanceResizableTables(rootEl) {
+  if (!rootEl) return;
+  rootEl.querySelectorAll(".notes-table").forEach(table => {
+    const ths = Array.from(table.querySelectorAll("thead th"));
+    if (ths.length < 2) return;
+    ths.forEach((th, idx) => {
+      if (idx === ths.length - 1) return;
+      const handle = document.createElement("span");
+      handle.className = "table-col-resizer";
+      handle.title = "Drag to resize column";
+      handle.addEventListener("pointerdown", (e) => {
+        e.preventDefault();
+        e.stopPropagation();
+        const startX = e.clientX;
+        const startWidth = th.getBoundingClientRect().width;
+        // Lock current column widths before adjusting so columns resize predictably
+        ths.forEach(h => {
+          h.style.width = `${Math.round(h.getBoundingClientRect().width)}px`;
+        });
+        table.style.tableLayout = "fixed";
+        handle.classList.add("active");
+        document.body.classList.add("is-resizing-layout");
+
+        function onMove(ev) {
+          const nextW = Math.max(80, Math.round(startWidth + (ev.clientX - startX)));
+          th.style.width = `${nextW}px`;
+        }
+        function onUp() {
+          handle.classList.remove("active");
+          document.body.classList.remove("is-resizing-layout");
+          window.removeEventListener("pointermove", onMove);
+          window.removeEventListener("pointerup", onUp);
+          window.removeEventListener("blur", onUp);
+        }
+        window.addEventListener("pointermove", onMove);
+        window.addEventListener("pointerup", onUp);
+        window.addEventListener("blur", onUp);
+      });
+      th.appendChild(handle);
+    });
+  });
+}
+
+function attachDragResize({ handleEl, onDrag, onReset, onStart, onEnd }) {
+  if (!handleEl) return;
+  handleEl.addEventListener("pointerdown", (e) => {
+    if (e.button !== 0) return;
+    e.preventDefault();
+    const startX = e.clientX;
+    handleEl.classList.add("active");
+    document.body.classList.add("is-resizing-layout");
+    if (onStart) onStart(startX);
+
+    function onMove(ev) {
+      onDrag(ev.clientX, startX);
+    }
+    function onUp() {
+      handleEl.classList.remove("active");
+      document.body.classList.remove("is-resizing-layout");
+      if (onEnd) onEnd();
+      window.removeEventListener("pointermove", onMove);
+      window.removeEventListener("pointerup", onUp);
+      window.removeEventListener("blur", onUp);
+    }
+    window.addEventListener("pointermove", onMove);
+    window.addEventListener("pointerup", onUp);
+    window.addEventListener("blur", onUp);
+  });
+  if (onReset) {
+    handleEl.addEventListener("dblclick", (e) => {
+      e.preventDefault();
+      onReset();
+    });
+  }
+}
+
+function initLayoutResizers() {
+  // Restore persisted layout dimensions
+  if (typeof localStorage !== "undefined") {
+    const savedSidebarW = localStorage.getItem("lecturemind_sidebar_w");
+    if (savedSidebarW) document.documentElement.style.setProperty("--sidebar-w", savedSidebarW);
+
+    const savedSplit = localStorage.getItem("lecturemind_workspace_split");
+    if (savedSplit) document.documentElement.style.setProperty("--split-left", savedSplit);
+
+    const savedNotesW = localStorage.getItem("lecturemind_notes_width") || "100%";
+    applyNotesWidth(savedNotesW, false);
+  }
+
+  // 1. Sidebar right-edge stretch handle
+  const sidebar = document.getElementById("sidebar");
+  const sidebarHandle = document.getElementById("sidebar-resize-handle");
+  let startSidebarW = 252;
+  attachDragResize({
+    handleEl: sidebarHandle,
+    onStart: () => {
+      if (sidebar) {
+        sidebar.classList.add("is-resizing");
+        startSidebarW = sidebar.getBoundingClientRect().width;
+      }
+    },
+    onDrag: (clientX, startX) => {
+      const clamped = Math.max(200, Math.min(440, Math.round(startSidebarW + (clientX - startX))));
+      document.documentElement.style.setProperty("--sidebar-w", `${clamped}px`);
+    },
+    onEnd: () => {
+      if (sidebar) sidebar.classList.remove("is-resizing");
+      const val = getComputedStyle(document.documentElement).getPropertyValue("--sidebar-w").trim();
+      if (val && typeof localStorage !== "undefined") localStorage.setItem("lecturemind_sidebar_w", val);
+    },
+    onReset: () => {
+      document.documentElement.style.setProperty("--sidebar-w", "252px");
+      if (typeof localStorage !== "undefined") localStorage.removeItem("lecturemind_sidebar_w");
+    },
+  });
+
+  // 2. Dual-pane Video <-> Tutor Chat splitter handle
+  const workspaceEl = document.getElementById("study-workspace");
+  const splitHandle = document.getElementById("workspace-split-handle");
+  let wsRect = null;
+  attachDragResize({
+    handleEl: splitHandle,
+    onStart: () => {
+      wsRect = workspaceEl ? workspaceEl.getBoundingClientRect() : null;
+    },
+    onDrag: (clientX) => {
+      if (!wsRect || wsRect.width <= 0) return;
+      const pct = ((clientX - wsRect.left) / wsRect.width) * 100;
+      const clamped = Math.max(30, Math.min(68, Math.round(pct * 10) / 10));
+      document.documentElement.style.setProperty("--split-left", `${clamped}%`);
+    },
+    onEnd: () => {
+      const val = getComputedStyle(document.documentElement).getPropertyValue("--split-left").trim();
+      if (val && typeof localStorage !== "undefined") localStorage.setItem("lecturemind_workspace_split", val);
+    },
+    onReset: () => {
+      document.documentElement.style.setProperty("--split-left", "52%");
+      if (typeof localStorage !== "undefined") localStorage.removeItem("lecturemind_workspace_split");
+    },
+  });
+
+  // 3. Smart Notes sheet edge stretch handles (left & right symmetric resize)
+  const notesSheet = document.getElementById("notes-output");
+  const notesLeftHandle = document.getElementById("notes-resize-left");
+  const notesRightHandle = document.getElementById("notes-resize-right");
+  let startNotesW = 1000;
+  let notesParentW = 1200;
+
+  function makeNotesEdgeConfig(handleEl, direction) {
+    return {
+      handleEl,
+      onStart: () => {
+        if (notesSheet) {
+          startNotesW = notesSheet.getBoundingClientRect().width;
+          notesParentW = notesSheet.parentElement ? notesSheet.parentElement.getBoundingClientRect().width - 36 : 1400;
+        }
+      },
+      onDrag: (clientX, startX) => {
+        const delta = (clientX - startX) * direction * 2;
+        const maxAllowed = Math.max(760, notesParentW);
+        const clamped = Math.max(640, Math.min(maxAllowed, Math.round(startNotesW + delta)));
+        applyNotesWidth(clamped >= maxAllowed - 12 ? "100%" : `${clamped}px`, false);
+      },
+      onEnd: () => {
+        const val = getComputedStyle(document.documentElement).getPropertyValue("--notes-max-w").trim();
+        if (val && typeof localStorage !== "undefined") localStorage.setItem("lecturemind_notes_width", val);
+      },
+      onReset: () => applyNotesWidth("100%", true),
+    };
+  }
+  attachDragResize(makeNotesEdgeConfig(notesLeftHandle, -1));
+  attachDragResize(makeNotesEdgeConfig(notesRightHandle, 1));
+
+  // 4. Auto-expand Tutor Chat input box gently while typing
+  const chatInput = document.getElementById("chat-textarea");
+  if (chatInput) {
+    chatInput.addEventListener("input", () => {
+      chatInput.style.height = "auto";
+      chatInput.style.height = `${Math.min(180, Math.max(24, chatInput.scrollHeight))}px`;
+    });
+  }
+}
+
 // Global initialization
 document.addEventListener("DOMContentLoaded", () => {
   initTheme();
+  initLayoutResizers();
   // Always display the main page by default when entering the website
   switchMainView("onboarding");
   // Initialize Auth state & load user library

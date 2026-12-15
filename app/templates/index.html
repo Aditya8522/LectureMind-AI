@@ -11,7 +11,7 @@
   <meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate" />
   <meta http-equiv="Pragma" content="no-cache" />
   <meta http-equiv="Expires" content="0" />
-  <link rel="stylesheet" href="/static/css/style.css?v=20261215_bugfix2" />
+  <link rel="stylesheet" href="/static/css/style.css?v=20261215_stretch1" />
 
   <!-- KaTeX — LaTeX math rendering for Smart Notes formulas -->
   <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.css" crossorigin="anonymous">
@@ -199,6 +199,7 @@
           </div>
         </div>
       </div>
+      <div class="sidebar-resize-handle" id="sidebar-resize-handle" title="Drag to stretch sidebar (double-click to reset)"></div>
     </aside>
 
 
@@ -407,6 +408,7 @@
 
           </div>
 
+          <div class="workspace-split-handle" id="workspace-split-handle" title="Drag to adjust Video &amp; Tutor Chat width (double-click to reset)"></div>
 
           <!-- ════ RIGHT PANE / DEDICATED SESSIONS CONTAINER ════ -->
           <div class="stage-pane study-hub-pane">
@@ -638,14 +640,21 @@
 
                   <!-- Editorial Paper Sheet -->
                   <div id="notes-output" class="notes-paper-sheet notes-output-card hidden">
+                    <div class="notes-edge-handle notes-edge-left" id="notes-resize-left" title="Drag to adjust notes width (double-click to reset)"></div>
+                    <div class="notes-edge-handle notes-edge-right" id="notes-resize-right" title="Drag to adjust notes width (double-click to reset)"></div>
                     <div class="notes-paper-header">
                       <div class="meta-banner-left">
                         <span class="notes-mode-badge" id="notes-mode-badge">Detailed Notes</span>
                         <span class="notes-timestamp-label" id="notes-generated-at"></span>
                       </div>
                       <div class="meta-banner-right">
+                        <div class="notes-width-toggle" id="notes-width-toggle" title="Adjust page width">
+                          <button type="button" class="width-pill" data-width="760px" onclick="setNotesWidthPreset('760px')">Compact</button>
+                          <button type="button" class="width-pill" data-width="1160px" onclick="setNotesWidthPreset('1160px')">Wide</button>
+                          <button type="button" class="width-pill active" data-width="100%" onclick="setNotesWidthPreset('100%')">Full</button>
+                        </div>
                         <span class="meta-pill-tag">LaTeX Math</span>
-                        <span class="meta-pill-tag">Code Highlighted</span>
+                        <span class="meta-pill-tag">Code</span>
                         <span class="meta-pill-tag">Timestamped</span>
                       </div>
                     </div>
@@ -901,6 +910,6 @@
   <!-- Toast Notifications -->
   <div id="toast-notification" class="toast-card hidden"></div>
 
-  <script src="/static/js/app.js?v=20261215_bugfix2"></script>
+  <script src="/static/js/app.js?v=20261215_stretch1"></script>
 </body>
 </html>
