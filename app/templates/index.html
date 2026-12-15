@@ -11,7 +11,7 @@
   <meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate" />
   <meta http-equiv="Pragma" content="no-cache" />
   <meta http-equiv="Expires" content="0" />
-  <link rel="stylesheet" href="/static/css/style.css?v=20261215_stretch1" />
+  <link rel="stylesheet" href="/static/css/style.css?v=20261215_ai_pro1" />
 
   <!-- KaTeX — LaTeX math rendering for Smart Notes formulas -->
   <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.css" crossorigin="anonymous">
@@ -130,6 +130,10 @@
           <span>Library</span>
           <span class="library-count-badge" id="library-count-badge"></span>
         </div>
+        <div class="sidebar-search-wrap">
+          <svg class="sidebar-search-icon" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="8"></circle><line x1="21" y1="21" x2="16.65" y2="16.65"></line></svg>
+          <input type="text" id="library-search-input" class="sidebar-search-input" placeholder="Search library..." oninput="filterLibraryList(this.value)" autocomplete="off" />
+        </div>
         <div class="library-list" id="library-list">
           <div class="library-empty" id="library-empty">
             <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" opacity="0.45">
@@ -224,6 +228,11 @@
         </div>
 
         <div class="topbar-right">
+          <button class="btn btn-cmd-trigger" id="cmd-palette-trigger" onclick="openCommandPalette()" title="Quick search &amp; commands (Ctrl+K)">
+            <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="8"></circle><line x1="21" y1="21" x2="16.65" y2="16.65"></line></svg>
+            <span class="cmd-trigger-text">Quick actions</span>
+            <kbd class="kbd-chip">Ctrl K</kbd>
+          </button>
           <button class="btn btn-theme-toggle" id="theme-toggle-btn" onclick="toggleTheme()" title="Switch appearance">
             <span class="theme-icon" id="theme-icon-container">
               <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
@@ -441,7 +450,8 @@
               </div>
 
               <!-- Chat Conversation Scroll Area -->
-              <div class="chat-thread" id="chat-messages-container">
+              <div class="chat-thread-wrap">
+                <div class="chat-thread" id="chat-messages-container">
 
                 <!-- Initial Welcome State -->
                 <div class="chat-welcome-card">
@@ -495,11 +505,18 @@
                   </div>
                 </div>
 
+                </div>
+                <button type="button" id="chat-scroll-bottom-btn" class="chat-scroll-bottom-btn hidden" onclick="scrollChatToBottom()" title="Scroll to latest">
+                  <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><polyline points="6 9 12 15 18 9"></polyline></svg>
+                </button>
               </div>
 
               <!-- Suggested Prompts Bar -->
               <div class="prompt-suggestions-row" id="suggestions-row">
                 <div class="suggestions-slider" id="suggestion-chips-container"></div>
+                <button type="button" class="suggestions-scroll-btn" id="suggestions-scroll-btn" onclick="scrollSuggestionsNext()" title="More starter prompts" aria-label="Scroll prompts">
+                  <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><polyline points="9 18 15 12 9 6"></polyline></svg>
+                </button>
               </div>
 
               <!-- Chat Input Box -->
@@ -520,7 +537,7 @@
                   </button>
                 </div>
                 <div class="input-bottom-hints">
-                  <span>Click any timestamp citation to jump the video to that exact moment.</span>
+                  <span>Enter to send · Shift+Enter for new line · Click any timestamp to seek</span>
                 </div>
               </div>
 
@@ -590,6 +607,8 @@
                 </div>
               </div>
 
+              <div class="notes-reading-progress"><div class="notes-reading-progress-bar" id="notes-reading-progress-bar"></div></div>
+
               <!-- Notes Studio Body -->
               <div class="thetawave-studio-body">
 
@@ -621,7 +640,7 @@
                 </aside>
 
                 <!-- Reading Canvas -->
-                <div class="dedicated-notes-canvas thetawave-reading-canvas">
+                <div class="dedicated-notes-canvas thetawave-reading-canvas" id="notes-reading-canvas">
                   <div id="notes-loading" class="feature-loading-card hidden">
                     <div class="spinner-ring"></div>
                     <div class="loading-text">Synthesizing structured study notes, equations, and timestamped references...</div>
@@ -763,12 +782,43 @@
 
                   <div id="quiz-results-list" class="quiz-results-list"></div>
                 </div>
+
+                <!-- Past Quiz Attempts History -->
+                <div id="quiz-history-section" class="quiz-history-section hidden">
+                  <div class="quiz-history-header">Recent Attempts</div>
+                  <div id="quiz-history-list" class="quiz-history-list"></div>
+                </div>
               </div>
 
             </div>
 
             <!-- ── SESSION 4: FULL TRANSCRIPT ── -->
             <div class="tab-content-panel" id="panel-transcript">
+              <div class="dedicated-workspace-header">
+                <div class="dedicated-header-left">
+                  <button class="btn btn-back-chat" onclick="switchMainTab('chat')" title="Back to Video &amp; Chat">
+                    <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                      <line x1="19" y1="12" x2="5" y2="12"></line>
+                      <polyline points="12 19 5 12 12 5"></polyline>
+                    </svg>
+                    <span>Video &amp; Chat</span>
+                  </button>
+                  <div class="dedicated-header-title-box">
+                    <h2 class="dedicated-lecture-title" id="transcript-lecture-title">Full Transcript</h2>
+                  </div>
+                </div>
+                <div class="dedicated-header-right">
+                  <input type="text" id="full-transcript-search" class="transcript-filter" placeholder="Search full transcript..." oninput="filterFullTranscript(this.value)" />
+                  <button class="btn btn-glass-sm" onclick="copyFullTranscript()" title="Copy full transcript">
+                    <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><rect x="9" y="9" width="13" height="13" rx="2" ry="2"></rect><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"></path></svg>
+                    <span id="copy-transcript-label">Copy</span>
+                  </button>
+                  <button class="btn btn-glass-sm" onclick="downloadFullTranscript()" title="Download .txt">
+                    <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path><polyline points="7 10 12 15 17 10"></polyline><line x1="12" y1="15" x2="12" y2="3"></line></svg>
+                    <span>.txt</span>
+                  </button>
+                </div>
+              </div>
               <div class="raw-transcript-view" id="raw-transcript-text-container">
                 <div class="transcript-loading-state">Load a video to view the full transcript.</div>
               </div>
@@ -907,9 +957,22 @@
     </div>
   </div>
 
+  <!-- ════════════════ COMMAND PALETTE (CTRL+K) ════════════════ -->
+  <div id="command-palette-modal" class="modal-overlay hidden">
+    <div class="modal-backdrop" onclick="closeCommandPalette()"></div>
+    <div class="command-palette-card" role="dialog" aria-modal="true" aria-label="Quick actions and library search">
+      <div class="cmd-search-row">
+        <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="8"></circle><line x1="21" y1="21" x2="16.65" y2="16.65"></line></svg>
+        <input type="text" id="cmd-palette-input" class="cmd-palette-input" placeholder="Search lectures or type a command..." oninput="renderCommandPaletteItems(this.value)" onkeydown="handleCommandPaletteKey(event)" autocomplete="off" />
+        <kbd class="kbd-chip">Esc</kbd>
+      </div>
+      <div class="cmd-palette-list" id="cmd-palette-list"></div>
+    </div>
+  </div>
+
   <!-- Toast Notifications -->
   <div id="toast-notification" class="toast-card hidden"></div>
 
-  <script src="/static/js/app.js?v=20261215_stretch1"></script>
+  <script src="/static/js/app.js?v=20261215_ai_pro1"></script>
 </body>
 </html>

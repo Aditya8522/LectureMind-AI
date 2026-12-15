@@ -97,11 +97,38 @@ function initYouTubePlayer(youtubeVideoId) {
 }
 
 
+let cachedRawTranscriptText = "";
+let transcriptSyncInterval = null;
+let lastActiveSegmentIdx = -1;
+
+function startTranscriptSync() {
+  if (transcriptSyncInterval) clearInterval(transcriptSyncInterval);
+  transcriptSyncInterval = setInterval(() => {
+    if (!youtubePlayer || !isPlayerReady || typeof youtubePlayer.getCurrentTime !== "function") return;
+    if (typeof YT !== "undefined" && typeof youtubePlayer.getPlayerState === "function" && youtubePlayer.getPlayerState() !== YT.PlayerState.PLAYING) return;
+    if (!allTranscriptSegments || allTranscriptSegments.length === 0) return;
+    const t = youtubePlayer.getCurrentTime();
+    let matchIdx = -1;
+    for (let i = 0; i < allTranscriptSegments.length; i++) {
+      if (t >= allTranscriptSegments[i].start_time && (i === allTranscriptSegments.length - 1 || t < allTranscriptSegments[i + 1].start_time)) {
+        matchIdx = i;
+        break;
+      }
+    }
+    if (matchIdx !== -1 && matchIdx !== lastActiveSegmentIdx) {
+      lastActiveSegmentIdx = matchIdx;
+      const rows = document.querySelectorAll("#transcript-segments-container .transcript-segment-row");
+      rows.forEach((r, idx) => r.classList.toggle("active", idx === matchIdx));
+    }
+  }, 800);
+}
+
 function seekTo(seconds) {
   const sec = parseFloat(seconds);
   if (youtubePlayer && isPlayerReady && typeof youtubePlayer.seekTo === "function") {
     youtubePlayer.seekTo(sec, true);
     youtubePlayer.playVideo();
+    startTranscriptSync();
     showToast(`Jumped to ${formatTime(sec)}`, "info");
   } else {
     window.open(`https://www.youtube.com/watch?v=${currentYouTubeId}&t=${Math.floor(sec)}s`, "_blank");
@@ -163,7 +190,7 @@ function renderUserWidget(user) {
     const avatarEl = document.getElementById("sidebar-user-avatar");
     if (avatarEl) {
       avatarEl.textContent = initials;
-      avatarEl.style.background = user.avatar_color || "#6366F1";
+      avatarEl.style.background = "";
     }
 
     const nameEl = document.getElementById("sidebar-user-name");
@@ -468,6 +495,8 @@ async function executeVideoProcessing(url, btnId, loaderId, errorId) {
     fetchAndDisplayTranscript(currentVideoId);
     fetchAndDisplayChatHistory(currentVideoId);
     fetchAndDisplaySavedNotes(currentVideoId);
+    fetchAndDisplayQuizHistory(currentVideoId);
+    startTranscriptSync();
 
     // Refresh the library and user stats
     await loadLibrary();
@@ -558,24 +587,35 @@ async function loadLibrary() {
 
 
 
-function renderLibraryUI(videos) {
+function filterLibraryList(query) {
+  const term = (query || "").toLowerCase().trim();
+  const filtered = !term
+    ? cachedLibraryVideos
+    : cachedLibraryVideos.filter(v => (v.title || "").toLowerCase().includes(term));
+  renderLibraryUI(filtered, Boolean(term));
+}
+
+function renderLibraryUI(videos, isFiltered = false) {
   const list = document.getElementById("library-list");
   const emptyEl = document.getElementById("library-empty");
   const countBadge = document.getElementById("library-count-badge");
 
   if (!list) return;
 
+  if (countBadge) {
+    countBadge.textContent = cachedLibraryVideos.length > 0 ? cachedLibraryVideos.length : "";
+  }
+
   if (!videos || videos.length === 0) {
     list.innerHTML = "";
-    if (emptyEl) {
+    if (isFiltered) {
+      list.innerHTML = `<div class="library-empty"><span>No matching lectures</span></div>`;
+    } else if (emptyEl) {
       list.appendChild(emptyEl);
       emptyEl.style.display = "flex";
     }
-    if (countBadge) countBadge.textContent = "";
     return;
   }
-
-  if (countBadge) countBadge.textContent = videos.length;
 
   list.innerHTML = videos.map(v => {
     const isActive = String(v.video_id) === String(currentVideoId);
@@ -737,10 +777,15 @@ async function loadVideoFromLibrary(videoId, youtubeId, title, chunkCount, isAut
   initYouTubePlayer(youtubeId);
   renderSuggestions(DEFAULT_SUGGESTIONS);
 
-  // Parallel fetch: Transcript + Chat History + Saved Notes
+  const transcriptTitle = document.getElementById("transcript-lecture-title");
+  if (transcriptTitle) transcriptTitle.textContent = currentVideoTitle;
+
+  // Parallel fetch: Transcript + Chat History + Saved Notes + Quiz History
   fetchAndDisplayTranscript(videoId);
   fetchAndDisplayChatHistory(videoId);
   fetchAndDisplaySavedNotes(videoId);
+  fetchAndDisplayQuizHistory(videoId);
+  startTranscriptSync();
 
   if (!isAutoRestore) {
     showToast(`Loaded "${currentVideoTitle}"`, "info");
@@ -933,12 +978,72 @@ async function fetchAndDisplayTranscript(videoId) {
       </div>
     `).join("");
 
-    if (rawContainer && data.raw_transcript) {
-      rawContainer.innerHTML = `<p>${escapeHtml(data.raw_transcript)}</p>`;
-    }
+    cachedRawTranscriptText = data.raw_transcript || allTranscriptSegments.map(c => c.text).join(" ");
+    renderFullTranscriptView(allTranscriptSegments, cachedRawTranscriptText);
   } catch (e) {
     console.error("Could not load transcript segments", e);
   }
+}
+
+function renderFullTranscriptView(segments, rawFallback) {
+  const rawContainer = document.getElementById("raw-transcript-text-container");
+  if (!rawContainer) return;
+
+  if (segments && segments.length > 0) {
+    rawContainer.innerHTML = `<div class="full-transcript-list">${segments.map(chunk => `
+      <div class="full-transcript-entry">
+        <button type="button" class="full-transcript-ts" onclick="switchMainTab('chat'); seekTo(${chunk.start_time});" title="Watch from ${formatTime(chunk.start_time)}">
+          ▶ ${formatTime(chunk.start_time)}
+        </button>
+        <div class="full-transcript-text">${escapeHtml(chunk.text)}</div>
+      </div>
+    `).join("")}</div>`;
+  } else if (rawFallback) {
+    rawContainer.innerHTML = `<p>${escapeHtml(rawFallback)}</p>`;
+  } else {
+    rawContainer.innerHTML = `<div class="transcript-loading-state">No transcript available.</div>`;
+  }
+}
+
+function filterFullTranscript(keyword) {
+  const term = (keyword || "").toLowerCase().trim();
+  document.querySelectorAll("#raw-transcript-text-container .full-transcript-entry").forEach(entry => {
+    entry.style.display = entry.innerText.toLowerCase().includes(term) ? "flex" : "none";
+  });
+}
+
+async function copyFullTranscript() {
+  const txt = allTranscriptSegments.length
+    ? allTranscriptSegments.map(c => `[${formatTime(c.start_time)}] ${c.text}`).join("\n\n")
+    : cachedRawTranscriptText;
+  if (!txt) return;
+  try {
+    await navigator.clipboard.writeText(txt);
+    const lbl = document.getElementById("copy-transcript-label");
+    if (lbl) lbl.textContent = "Copied";
+    showToast("Transcript copied to clipboard", "info");
+    setTimeout(() => { if (lbl) lbl.textContent = "Copy"; }, 1800);
+  } catch {
+    showToast("Could not copy transcript", "error");
+  }
+}
+
+function downloadFullTranscript() {
+  const txt = allTranscriptSegments.length
+    ? allTranscriptSegments.map(c => `[${formatTime(c.start_time)}] ${c.text}`).join("\n\n")
+    : cachedRawTranscriptText;
+  if (!txt) return;
+  const safeName = (currentVideoTitle || "lecture").replace(/[^a-z0-9]/gi, "_").toLowerCase();
+  const blob = new Blob([txt], { type: "text/plain;charset=utf-8" });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement("a");
+  a.href = url;
+  a.download = `${safeName}_transcript.txt`;
+  document.body.appendChild(a);
+  a.click();
+  document.body.removeChild(a);
+  URL.revokeObjectURL(url);
+  showToast("Transcript downloaded (.txt)", "info");
 }
 
 function filterTranscript(keyword) {
@@ -1012,7 +1117,45 @@ function handleChatKeyDown(event) {
   }
 }
 
-function appendChatBubble(text, role, citations = []) {
+let lastUserPromptText = "";
+
+function scrollChatToBottom() {
+  const container = document.getElementById("chat-messages-container");
+  if (container) container.scrollTop = container.scrollHeight;
+}
+
+function updateChatScrollButton() {
+  const container = document.getElementById("chat-messages-container");
+  const btn = document.getElementById("chat-scroll-bottom-btn");
+  if (!container || !btn) return;
+  const distFromBottom = container.scrollHeight - container.scrollTop - container.clientHeight;
+  btn.classList.toggle("hidden", distFromBottom < 80);
+}
+
+async function copyBotAnswer(btn, rawText) {
+  try {
+    await navigator.clipboard.writeText(rawText);
+    const lbl = btn.querySelector("span");
+    if (lbl) lbl.textContent = "Copied";
+    btn.classList.add("active");
+    setTimeout(() => {
+      if (lbl) lbl.textContent = "Copy";
+      btn.classList.remove("active");
+    }, 1800);
+  } catch {
+    showToast("Failed to copy response", "error");
+  }
+}
+
+function regenerateAnswer(questionText) {
+  if (!questionText || !currentVideoId) return;
+  const ta = document.getElementById("chat-textarea");
+  if (!ta) return;
+  ta.value = questionText;
+  sendChatMessage();
+}
+
+function appendChatBubble(text, role, citations = [], pairedQuestion = null) {
   const container = document.getElementById("chat-messages-container");
   if (!container) return;
 
@@ -1024,19 +1167,52 @@ function appendChatBubble(text, role, citations = []) {
   const row = document.createElement("div");
   row.className = `chat-bubble-row ${role === "user" ? "user-row" : "bot-row"}`;
 
-
-const BOT_MARK_SVG = `<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 2L2 7L12 12L22 7L12 2Z"/><path d="M2 17L12 22L22 17"/><path d="M2 12L12 17L22 12"/></svg>`;
+  const BOT_MARK_SVG = `<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 2L2 7L12 12L22 7L12 2Z"/><path d="M2 17L12 22L22 17"/><path d="M2 12L12 17L22 12"/></svg>`;
 
   if (role === "bot") {
+    const qRef = pairedQuestion || lastUserPromptText;
     row.innerHTML = `
       <div class="bot-avatar">${BOT_MARK_SVG}</div>
       <div class="bubble-content bot-bubble">
         <div class="bot-author">LectureMind</div>
         <div class="bubble-markdown">${renderMarkdownFull(text)}</div>
         ${renderCitationsHtml(citations)}
+        <div class="bot-actions-bar">
+          <button type="button" class="bot-action-btn js-copy-reply" title="Copy response">
+            <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="9" y="9" width="13" height="13" rx="2" ry="2"></rect><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"></path></svg>
+            <span>Copy</span>
+          </button>
+          ${qRef ? `<button type="button" class="bot-action-btn js-regen-reply" title="Regenerate response">
+            <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="23 4 23 10 17 10"></polyline><path d="M20.49 15a9 9 0 1 1-2.12-9.36L23 10"></path></svg>
+            <span>Regenerate</span>
+          </button>` : ""}
+          <button type="button" class="bot-action-btn js-thumb-up" title="Helpful" aria-label="Helpful">
+            <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M14 9V5a3 3 0 0 0-3-3l-4 9v11h11.28a2 2 0 0 0 2-1.7l1.38-9a2 2 0 0 0-2-2.3zM7 22H4a2 2 0 0 1-2-2v-7a2 2 0 0 1 2-2h3"></path></svg>
+          </button>
+          <button type="button" class="bot-action-btn js-thumb-down" title="Needs improvement" aria-label="Not helpful">
+            <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M10 15v4a3 3 0 0 0 3 3l4-9V2H5.72a2 2 0 0 0-2 1.7l-1.38 9a2 2 0 0 0 2 2.3zm7-13h2.67A2.31 2.31 0 0 1 22 4v7a2.31 2.31 0 0 1-2.33 2H17"></path></svg>
+          </button>
+        </div>
       </div>
     `;
+    const copyBtn = row.querySelector(".js-copy-reply");
+    if (copyBtn) copyBtn.addEventListener("click", () => copyBotAnswer(copyBtn, text));
+    const regenBtn = row.querySelector(".js-regen-reply");
+    if (regenBtn && qRef) regenBtn.addEventListener("click", () => regenerateAnswer(qRef));
+    const upBtn = row.querySelector(".js-thumb-up");
+    const downBtn = row.querySelector(".js-thumb-down");
+    if (upBtn && downBtn) {
+      upBtn.addEventListener("click", () => {
+        upBtn.classList.toggle("active");
+        downBtn.classList.remove("active");
+      });
+      downBtn.addEventListener("click", () => {
+        downBtn.classList.toggle("active");
+        upBtn.classList.remove("active");
+      });
+    }
   } else {
+    lastUserPromptText = text;
     row.innerHTML = `
       <div class="bubble-content user-bubble">
         ${escapeHtml(text)}
@@ -1046,6 +1222,7 @@ const BOT_MARK_SVG = `<svg width="14" height="14" viewBox="0 0 24 24" fill="none
 
   container.appendChild(row);
   container.scrollTop = container.scrollHeight;
+  updateChatScrollButton();
 }
 
 function renderCitationsHtml(citations) {
@@ -1272,6 +1449,13 @@ function resetActiveWorkspaceState() {
   currentYouTubeId = null;
   currentVideoTitle = null;
   allTranscriptSegments = [];
+  cachedRawTranscriptText = "";
+  lastUserPromptText = "";
+  lastActiveSegmentIdx = -1;
+  if (transcriptSyncInterval) {
+    clearInterval(transcriptSyncInterval);
+    transcriptSyncInterval = null;
+  }
   isPlayerReady = false;
   if (typeof localStorage !== "undefined") {
     localStorage.removeItem("lecturemind_active_video_id");
@@ -1292,10 +1476,20 @@ function resetActiveWorkspaceState() {
 
   const filterInput = document.getElementById("transcript-filter-input");
   if (filterInput) filterInput.value = "";
+  const fullFilter = document.getElementById("full-transcript-search");
+  if (fullFilter) fullFilter.value = "";
+  const libFilter = document.getElementById("library-search-input");
+  if (libFilter) libFilter.value = "";
   const segContainer = document.getElementById("transcript-segments-container");
   if (segContainer) segContainer.innerHTML = `<div class="transcript-loading-state">Transcript synchronized with playback...</div>`;
   const rawContainer = document.getElementById("raw-transcript-text-container");
   if (rawContainer) rawContainer.innerHTML = `<div class="transcript-loading-state">Load a video to view the full transcript.</div>`;
+  const histSec = document.getElementById("quiz-history-section");
+  if (histSec) histSec.classList.add("hidden");
+  const histList = document.getElementById("quiz-history-list");
+  if (histList) histList.innerHTML = "";
+  const progressBar = document.getElementById("notes-reading-progress-bar");
+  if (progressBar) progressBar.style.width = "0%";
 
   resetNotesToEmptyState();
   resetQuizToEmptyState();
@@ -1728,10 +1922,11 @@ function renderMarkdownFull(text) {
       return `<${tag}>${m}</${tag}>`;
     });
 
-  // ── 9. Timestamps → clickable pills ──
-  html = html.replace(/\[(\d{1,2}:\d{2}(?::\d{2})?)\]/g,
-    '<button class="ts-pill inline-ts" onclick="seekTo(tsToSec(\'$1\'))">▶ $1</button>'
-  );
+  // ── 9. Timestamps & ranges ([2:05] or [0:00 - 3:04]) → clickable pills ──
+  html = html.replace(/\[(\d{1,2}:\d{2}(?::\d{2})?)(?:\s*[-–]\s*(\d{1,2}:\d{2}(?::\d{2})?))?\]/g, (_, startTs, endTs) => {
+    const label = endTs ? `${startTs} – ${endTs}` : startTs;
+    return `<button class="ts-pill inline-ts" onclick="seekTo(tsToSec('${startTs}'))" title="Jump to ${startTs} in video">▶ ${label}</button>`;
+  });
 
   // ── 10. Newlines → <br> (outside block elements) ──
   html = html.replace(/\n/g, "<br>");
@@ -1985,6 +2180,37 @@ function renderQuizResults(results) {
 
   const grade = percentage >= 80 ? "Strong score." : percentage >= 60 ? "Solid attempt." : "Review the explanations below.";
   showToast(`${grade} ${percentage}% (${correct_count}/${total})`, "info");
+  if (currentVideoId) fetchAndDisplayQuizHistory(currentVideoId);
+}
+
+async function fetchAndDisplayQuizHistory(videoId) {
+  const sec = document.getElementById("quiz-history-section");
+  const list = document.getElementById("quiz-history-list");
+  if (!sec || !list || !videoId) return;
+  try {
+    const res = await fetch(`/api/quiz/history/${videoId}`);
+    if (!res.ok) return;
+    const data = await res.json();
+    if (String(currentVideoId) !== String(videoId)) return;
+    const completed = (data.attempts || []).filter(a => a.submitted && a.percentage !== null);
+    if (completed.length === 0) {
+      sec.classList.add("hidden");
+      list.innerHTML = "";
+      return;
+    }
+    list.innerHTML = completed.slice(0, 6).map(a => {
+      const dt = a.created_at ? new Date(a.created_at).toLocaleString([], { month: "short", day: "numeric", hour: "2-digit", minute: "2-digit" }) : "";
+      return `
+        <div class="quiz-history-row">
+          <span class="quiz-history-score">${a.percentage}% (${a.num_questions} questions)</span>
+          <span class="quiz-history-meta">${escapeHtml(dt)}</span>
+        </div>
+      `;
+    }).join("");
+    sec.classList.remove("hidden");
+  } catch (e) {
+    console.warn("[Quiz History] Error:", e);
+  }
 }
 
 function resetQuizToEmptyState() {
@@ -2012,7 +2238,8 @@ function retakeQuiz() {
 
 // ── Theme Switcher (ThetaWave Light / Obsidian Dark) ──────────────────────────
 function initTheme() {
-  const savedTheme = localStorage.getItem("lecturemind_theme") || "light"; // default to ThetaWave light theme
+  const raw = localStorage.getItem("lecturemind_theme") || "light";
+  const savedTheme = raw === "dark" ? "obsidian" : raw;
   applyTheme(savedTheme);
 }
 
@@ -2027,8 +2254,9 @@ function toggleTheme() {
 function applyTheme(themeName) {
   const iconContainer = document.getElementById("theme-icon-container");
   const label = document.getElementById("theme-toggle-label");
+  const isLight = themeName === "light";
 
-  if (themeName === "light") {
+  if (isLight) {
     document.body.classList.remove("theme-obsidian");
     document.body.classList.add("theme-light");
     if (label) label.textContent = "Dark Mode";
@@ -2112,8 +2340,12 @@ function enhanceResizableTables(rootEl) {
         e.preventDefault();
         e.stopPropagation();
         const startX = e.clientX;
+        const nextTh = ths[idx + 1];
         const startWidth = th.getBoundingClientRect().width;
-        // Lock current column widths before adjusting so columns resize predictably
+        const startNextW = nextTh.getBoundingClientRect().width;
+        const pairTotal = startWidth + startNextW;
+        const minCol = 100;
+        // Lock all current column widths proportionally before adjusting pair
         ths.forEach(h => {
           h.style.width = `${Math.round(h.getBoundingClientRect().width)}px`;
         });
@@ -2122,8 +2354,11 @@ function enhanceResizableTables(rootEl) {
         document.body.classList.add("is-resizing-layout");
 
         function onMove(ev) {
-          const nextW = Math.max(80, Math.round(startWidth + (ev.clientX - startX)));
+          const delta = ev.clientX - startX;
+          const nextW = Math.max(minCol, Math.min(pairTotal - minCol, Math.round(startWidth + delta)));
+          const adjNextW = Math.max(minCol, Math.round(pairTotal - nextW));
           th.style.width = `${nextW}px`;
+          nextTh.style.width = `${adjNextW}px`;
         }
         function onUp() {
           handle.classList.remove("active");
@@ -2279,7 +2514,159 @@ function initLayoutResizers() {
       chatInput.style.height = `${Math.min(180, Math.max(24, chatInput.scrollHeight))}px`;
     });
   }
+
+  // 5. Chat scroll-to-bottom floating button & Notes reading progress bar
+  const chatThread = document.getElementById("chat-messages-container");
+  if (chatThread) {
+    chatThread.addEventListener("scroll", updateChatScrollButton);
+  }
+  const notesCanvas = document.getElementById("notes-reading-canvas");
+  const notesProgressBar = document.getElementById("notes-reading-progress-bar");
+  if (notesCanvas && notesProgressBar) {
+    notesCanvas.addEventListener("scroll", () => {
+      const scrollable = notesCanvas.scrollHeight - notesCanvas.clientHeight;
+      const pct = scrollable > 0 ? Math.min(100, (notesCanvas.scrollTop / scrollable) * 100) : 0;
+      notesProgressBar.style.width = `${pct}%`;
+    });
+  }
 }
+
+function scrollSuggestionsNext() {
+  const slider = document.getElementById("suggestion-chips-container");
+  if (!slider) return;
+  if (slider.scrollLeft + slider.clientWidth >= slider.scrollWidth - 8) {
+    slider.scrollTo({ left: 0, behavior: "smooth" });
+  } else {
+    slider.scrollBy({ left: 220, behavior: "smooth" });
+  }
+}
+
+// ── Command Palette (Ctrl+K / Cmd+K) ───────────────────────────────────────────
+let cmdActiveIndex = 0;
+let cmdItems = [];
+
+function openCommandPalette() {
+  const modal = document.getElementById("command-palette-modal");
+  const input = document.getElementById("cmd-palette-input");
+  if (!modal || !input) return;
+  modal.classList.remove("hidden");
+  input.value = "";
+  cmdActiveIndex = 0;
+  renderCommandPaletteItems("");
+  setTimeout(() => input.focus(), 20);
+}
+
+function closeCommandPalette() {
+  const modal = document.getElementById("command-palette-modal");
+  if (modal) modal.classList.add("hidden");
+}
+
+function renderCommandPaletteItems(query) {
+  const list = document.getElementById("cmd-palette-list");
+  if (!list) return;
+  const q = (query || "").toLowerCase().trim();
+
+  const actions = [
+    { group: "Actions", title: "New Lecture", sub: "Paste YouTube URL", run: () => openNewVideoModal() },
+    { group: "Actions", title: document.body.classList.contains("theme-light") ? "Switch to Dark Mode" : "Switch to Light Mode", sub: "Theme", run: () => toggleTheme() },
+  ];
+  if (currentVideoId) {
+    actions.push(
+      { group: "Workspace", title: "Open Tutor Chat", sub: "Q&A", run: () => switchMainTab("chat") },
+      { group: "Workspace", title: "Open Smart Notes", sub: "Study Guide", run: () => switchMainTab("notes") },
+      { group: "Workspace", title: "Open Practice Quiz", sub: "Test", run: () => switchMainTab("quiz") },
+      { group: "Workspace", title: "Open Full Transcript", sub: "Reader", run: () => switchMainTab("transcript") },
+      { group: "Notes", title: "Set Notes Width: Compact (760px)", sub: "Notes", run: () => { switchMainTab("notes"); setNotesWidthPreset("760px"); } },
+      { group: "Notes", title: "Set Notes Width: Wide (1160px)", sub: "Notes", run: () => { switchMainTab("notes"); setNotesWidthPreset("1160px"); } },
+      { group: "Notes", title: "Set Notes Width: Full", sub: "Notes", run: () => { switchMainTab("notes"); setNotesWidthPreset("100%"); } }
+    );
+    if (currentNotesContent) {
+      actions.push(
+        { group: "Export", title: "Download Notes as PDF (.pdf)", sub: "Export", run: () => downloadNotes("pdf") },
+        { group: "Export", title: "Download Notes as Word (.docx)", sub: "Export", run: () => downloadNotes("docx") },
+        { group: "Export", title: "Download Notes as Markdown (.md)", sub: "Export", run: () => downloadNotes("md") }
+      );
+    }
+  }
+  const lectureItems = cachedLibraryVideos.map(v => ({
+    group: "Library",
+    title: v.title || "Untitled Lecture",
+    sub: `${v.chunk_count} sections`,
+    run: () => loadVideoFromLibrary(v.video_id, v.youtube_video_id, v.title, v.chunk_count),
+  }));
+
+  const all = [...actions, ...lectureItems].filter(item =>
+    !q || item.title.toLowerCase().includes(q) || item.group.toLowerCase().includes(q) || item.sub.toLowerCase().includes(q)
+  );
+  cmdItems = all;
+  if (cmdActiveIndex >= cmdItems.length) cmdActiveIndex = 0;
+
+  if (cmdItems.length === 0) {
+    list.innerHTML = `<div class="transcript-loading-state">No matching commands or lectures</div>`;
+    return;
+  }
+
+  let html = "";
+  let lastGroup = "";
+  cmdItems.forEach((item, idx) => {
+    if (item.group !== lastGroup) {
+      html += `<div class="cmd-section-label">${escapeHtml(item.group)}</div>`;
+      lastGroup = item.group;
+    }
+    html += `<button type="button" class="cmd-item ${idx === cmdActiveIndex ? "active" : ""}" data-cmd-idx="${idx}">
+      <span>${escapeHtml(item.title)}</span>
+      <span class="cmd-item-sub">${escapeHtml(item.sub)}</span>
+    </button>`;
+  });
+  list.innerHTML = html;
+  list.querySelectorAll(".cmd-item").forEach(btn => {
+    btn.addEventListener("click", () => {
+      const i = parseInt(btn.dataset.cmdIdx, 10);
+      if (cmdItems[i]) {
+        closeCommandPalette();
+        cmdItems[i].run();
+      }
+    });
+  });
+}
+
+function handleCommandPaletteKey(e) {
+  if (e.key === "Escape") {
+    closeCommandPalette();
+    return;
+  }
+  if (e.key === "ArrowDown") {
+    e.preventDefault();
+    if (cmdItems.length) {
+      cmdActiveIndex = (cmdActiveIndex + 1) % cmdItems.length;
+      renderCommandPaletteItems(e.target.value);
+    }
+  } else if (e.key === "ArrowUp") {
+    e.preventDefault();
+    if (cmdItems.length) {
+      cmdActiveIndex = (cmdActiveIndex - 1 + cmdItems.length) % cmdItems.length;
+      renderCommandPaletteItems(e.target.value);
+    }
+  } else if (e.key === "Enter") {
+    e.preventDefault();
+    if (cmdItems[cmdActiveIndex]) {
+      const target = cmdItems[cmdActiveIndex];
+      closeCommandPalette();
+      target.run();
+    }
+  }
+}
+
+document.addEventListener("keydown", (e) => {
+  if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "k") {
+    e.preventDefault();
+    const modal = document.getElementById("command-palette-modal");
+    if (modal && !modal.classList.contains("hidden")) closeCommandPalette();
+    else openCommandPalette();
+  } else if (e.key === "Escape") {
+    closeCommandPalette();
+  }
+});
 
 // Global initialization
 document.addEventListener("DOMContentLoaded", () => {
