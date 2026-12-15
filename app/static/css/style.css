@@ -1937,7 +1937,7 @@ html, body {
 .outline-expand-tab {
   position: absolute;
   top: 12px;
-  left: 12px;
+  left: 24px;
   z-index: 35;
   display: flex;
   align-items: center;
@@ -1957,22 +1957,26 @@ html, body {
 .thetawave-reading-canvas {
   flex: 1;
   overflow-y: auto;
-  padding: 1.75rem 2rem 4rem;
+  padding: 1.25rem 1.5rem 3.5rem;
   display: flex;
   flex-direction: column;
   gap: 1.25rem;
   scroll-behavior: smooth;
 }
 
+.thetawave-outline-sidebar.collapsed ~ .thetawave-reading-canvas {
+  padding-top: 3.1rem;
+}
+
 .notes-paper-sheet {
   width: 100%;
-  max-width: 780px;
+  max-width: 1120px;
   margin: 0 auto;
   background: var(--bg-surface);
   border: 1px solid var(--border-subtle);
   border-radius: var(--radius-md);
   box-shadow: var(--shadow-sm);
-  padding: 2.25rem 2.75rem 3.5rem;
+  padding: 2rem 2.4rem 3rem;
   display: flex;
   flex-direction: column;
   gap: 1.25rem;
@@ -2218,7 +2222,7 @@ html, body {
   flex: 1;
   overflow-y: auto;
   padding: 1.75rem 1.5rem 4rem;
-  max-width: 780px;
+  max-width: 920px;
   width: 100%;
   margin: 0 auto;
   display: flex;
@@ -2919,8 +2923,14 @@ html, body {
   .mobile-sidebar-backdrop:not(.hidden) ~ .app-layout #youtube-player {
     visibility: hidden !important;
   }
-  .thetawave-outline-sidebar { display: none !important; }
-  .notes-paper-sheet { padding: 1.5rem 1.25rem 2.5rem; }
+  .thetawave-outline-sidebar,
+  .outline-expand-tab { display: none !important; }
+  .dedicated-notes-canvas,
+  .thetawave-reading-canvas,
+  .thetawave-outline-sidebar.collapsed ~ .thetawave-reading-canvas {
+    padding: 0.9rem 0.75rem 2.5rem;
+  }
+  .notes-paper-sheet { padding: 1.25rem 1.15rem 2.25rem; }
   .welcome-cards-grid { grid-template-columns: 1fr; }
   .dedicated-workspace-header { flex-wrap: wrap; padding: 0.65rem 0.9rem; }
   .dedicated-header-center { order: 3; width: 100%; justify-content: flex-start; }
